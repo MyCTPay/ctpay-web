@@ -1,0 +1,112 @@
+/**
+ * Design tokens — single source of truth for the CTPay brand.
+ * Reference variables via `var(--token-name)`. Do not hardcode colors elsewhere.
+ */
+
+:root {
+  /* ---------- Brand colors ---------- */
+  --color-bg-base: #05080f;
+  --color-bg-elevated: #0a1020;
+  --color-bg-card: #0f1830;
+  --color-bg-card-hover: #131e3d;
+
+  --color-surface-overlay: rgba(255, 255, 255, 0.04);
+  --color-surface-glass: rgba(15, 24, 48, 0.55);
+
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.16);
+
+  /* CTPay blue (sampled from the logo) */
+  --color-primary-50: #e8f1ff;
+  --color-primary-100: #c8dcff;
+  --color-primary-200: #93b9ff;
+  --color-primary-300: #5e95ff;
+  --color-primary-400: #3b82f6;
+  --color-primary-500: #1b6ef3;
+  --color-primary-600: #0e58d6;
+  --color-primary-700: #0945a8;
+
+  --color-accent: #38bdf8;
+  --color-accent-soft: rgba(56, 189, 248, 0.15);
+
+  /* Social brand colors */
+  --color-brand-facebook: #1877f2;
+  --color-brand-whatsapp: #25d366;
+  /* Default Instagram glyph (solid); gradient on hover only */
+  --color-brand-instagram: #e4405f;
+  --color-brand-x: #ffffff;
+  /*
+   * Instagram hover
+   */
+  --gradient-brand-instagram: linear-gradient(
+    135deg,
+    #833ab4 0%,
+    #c13584 35%,
+    #e1306c 70%,
+    #f77737 100%
+  );
+
+  /* Text */
+  --color-text-primary: #ffffff;
+  --color-text-secondary: rgba(255, 255, 255, 0.72);
+  --color-text-muted: rgba(255, 255, 255, 0.52);
+  --color-text-inverse: #05080f;
+
+  /* Gradients */
+  --gradient-hero: radial-gradient(
+      1200px 600px at 80% -10%,
+      rgba(27, 110, 243, 0.35),
+      transparent 60%
+    ),
+    radial-gradient(900px 500px at -10% 20%, rgba(56, 189, 248, 0.18), transparent 60%),
+    linear-gradient(180deg, #05080f 0%, #060a17 100%);
+
+  --gradient-primary: linear-gradient(135deg, #3b82f6 0%, #1b6ef3 50%, #0e58d6 100%);
+  --gradient-accent: linear-gradient(135deg, #38bdf8 0%, #1b6ef3 100%);
+  --gradient-text: linear-gradient(135deg, #ffffff 0%, #93b9ff 100%);
+
+  /* ---------- Spacing ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  /* ---------- Radius ---------- */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  /* ---------- Shadows ---------- */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --shadow-glow: 0 20px 60px rgba(27, 110, 243, 0.45);
+  --shadow-glow-soft: 0 10px 40px rgba(27, 110, 243, 0.25);
+
+  /* ---------- Transitions ---------- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --transition-fast: 160ms var(--ease-out);
+  --transition-base: 240ms var(--ease-out);
+  --transition-slow: 480ms var(--ease-out);
+
+  /* ---------- Layout ---------- */
+  --container-max: 1200px;
+  --container-padding: clamp(20px, 4vw, 48px);
+  --section-padding-y: clamp(72px, 10vw, 128px);
+
+  /* ---------- Z-index ---------- */
+  --z-base: 1;
+  --z-decor: 2;
+  --z-content: 10;
+  --z-nav: 100;
+  --z-overlay: 1000;
+}

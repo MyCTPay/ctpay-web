@@ -1,0 +1,39 @@
+/**
+ * Typography — single source of truth for fonts and type scale.
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Fluid type scale */
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-base: 16px;
+  --fs-md: 18px;
+  --fs-lg: clamp(20px, 1.6vw, 22px);
+  --fs-xl: clamp(24px, 2vw, 28px);
+  --fs-2xl: clamp(28px, 2.6vw, 36px);
+  --fs-3xl: clamp(36px, 4vw, 48px);
+  --fs-4xl: clamp(44px, 5.5vw, 72px);
+  --fs-5xl: clamp(56px, 7vw, 88px);
+
+  --lh-tight: 1.1;
+  --lh-snug: 1.25;
+  --lh-base: 1.55;
+  --lh-relaxed: 1.7;
+
+  --tracking-tight: -0.03em;
+  --tracking-snug: -0.015em;
+  --tracking-wide: 0.04em;
+  --tracking-widest: 0.16em;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-black: 800;
+}

@@ -1,0 +1,193 @@
+.tip-select {
+  position: relative;
+  min-height: 100svh;
+  padding-top: clamp(100px, 12vw, 140px);
+  padding-bottom: var(--space-9);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.tip-select__bg-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 50% at 60% 10%, rgba(56, 189, 248, 0.2), transparent 60%);
+  z-index: -1;
+}
+
+.tip-select__inner {
+  max-width: 600px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.tip-select__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  animation: fadeUp 600ms var(--ease-out) both;
+}
+
+.tip-select__eyebrow {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-widest);
+  color: var(--color-primary-300);
+}
+
+.tip-select__title {
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-bold);
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.03em;
+}
+
+.tip-select__sub {
+  font-size: var(--fs-base);
+  color: var(--color-text-muted);
+}
+
+.tip-select__card {
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  animation: fadeUp 700ms 60ms var(--ease-out) both;
+}
+
+.tip-select__options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+}
+
+@media (max-width: 480px) {
+  .tip-select__options { grid-template-columns: repeat(2, 1fr); }
+}
+
+.tip-select__option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px var(--space-3);
+  background: var(--color-surface-overlay);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+  font-family: var(--font-sans);
+}
+
+.tip-select__option:hover {
+  background: rgba(27, 110, 243, 0.12);
+  border-color: var(--color-primary-400);
+}
+
+.tip-select__option--active {
+  background: rgba(27, 110, 243, 0.2);
+  border-color: var(--color-primary-400);
+  box-shadow: 0 0 0 1px var(--color-primary-400);
+}
+
+.tip-select__option--custom {
+  grid-column: span 3;
+}
+
+@media (max-width: 480px) {
+  .tip-select__option--custom { grid-column: span 2; }
+}
+
+.tip-select__option-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text-primary);
+}
+
+.tip-select__option-amount {
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-select__custom-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  background: var(--color-surface-glass);
+  border: 1px solid var(--color-primary-400);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 3px rgba(27, 110, 243, 0.2);
+}
+
+.tip-select__custom-symbol {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+}
+
+.tip-select__input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.tip-select__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.tip-select__breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.tip-select__breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-base);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tip-select__tip-value {
+  color: #22c55e;
+  font-weight: var(--fw-medium);
+}
+
+.tip-select__breakdown-row--total {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.tip-select__actions {
+  animation: fadeUp 700ms 120ms var(--ease-out) both;
+}
+
+.tip-select__actions .btn {
+  width: 100%;
+  justify-content: center;
+}

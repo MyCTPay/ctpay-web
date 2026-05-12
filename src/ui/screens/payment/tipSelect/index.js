@@ -1,0 +1,1 @@
+export { TipSelect } from './TipSelect';

@@ -1,0 +1,31 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+}
+
+.logo__mark {
+  display: grid;
+  place-items: center;
+  background: var(--gradient-primary);
+  border-radius: var(--radius-md);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(27, 110, 243, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+}
+
+.logo--sm .logo__mark { width: 28px; height: 28px; font-size: 12px; }
+.logo--md .logo__mark { width: 36px; height: 36px; font-size: 14px; }
+.logo--lg .logo__mark { width: 48px; height: 48px; font-size: 18px; }
+
+.logo--sm { font-size: 16px; }
+.logo--md { font-size: 20px; }
+.logo--lg { font-size: 26px; }
+
+.logo:hover { color: var(--color-text-primary); }
