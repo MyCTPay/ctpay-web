@@ -1,0 +1,2466 @@
+openapi: "3.0.3"
+info:
+  title: CTPay Microservices API
+  version: "1.0.0"
+  description: |
+    Complete API reference for all 8 CTPay microservices.
+    Auth=8081 | Restaurant=8082 | Menu=8083 | Customer=8084 | Order=8085 | Payment=8086 | Notification=8087 | Reporting=8088
+servers:
+  - url: http://localhost:8081
+    description: Auth Service (default)
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth - Authentication
+    description: "Auth Service :8081 - Login and refresh. No auth required."
+  - name: Auth - Users
+    description: "Auth Service :8081 - User management. POST /users open for bootstrap."
+  - name: Auth - Roles
+    description: "Auth Service :8081 - Role management. POST /roles open for bootstrap."
+  - name: Restaurant - Restaurants
+    description: "Restaurant Service :8082"
+  - name: Restaurant - Branches
+    description: "Restaurant Service :8082"
+  - name: Menu - Menus
+    description: "Menu Service :8083"
+  - name: Menu - Categories
+    description: "Menu Service :8083"
+  - name: Menu - Items
+    description: "Menu Service :8083"
+  - name: Menu - Modifier Groups
+    description: "Menu Service :8083"
+  - name: Menu - Modifiers
+    description: "Menu Service :8083"
+  - name: Menu - Internal
+    description: "Menu Service :8083 - Inter-service endpoints"
+  - name: Customer - Customers
+    description: "Customer Service :8084"
+  - name: Customer - Addresses
+    description: "Customer Service :8084"
+  - name: Order - Orders
+    description: "Order Service :8085"
+  - name: Order - Internal
+    description: "Order Service :8085 - Inter-service endpoints"
+  - name: Payment - Payments
+    description: "Payment Service :8086"
+  - name: Payment - Refunds
+    description: "Payment Service :8086"
+  - name: Notification - Logs
+    description: "Notification Service :8087 - Read-only"
+  - name: Reporting - Reports
+    description: "Reporting Service :8088 - Read-only"
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: ["Auth - Authentication"]
+      summary: Login and receive JWT tokens
+      operationId: login
+      security: []
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: admin@ctpay.com
+              password: Admin1234!
+      responses:
+        "200":
+          description: JWT token pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/refresh:
+    post:
+      tags: ["Auth - Authentication"]
+      summary: Refresh access token
+      operationId: refreshToken
+      security: []
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: New JWT token pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/users:
+    post:
+      tags: ["Auth - Users"]
+      summary: Create user (open for bootstrapping)
+      operationId: createUser
+      security: []
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+            example:
+              fullName: Admin User
+              email: admin@ctpay.com
+              password: Admin1234!
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+  /api/v1/users/me:
+    get:
+      tags: ["Auth - Users"]
+      summary: Get authenticated user
+      operationId: getMe
+      servers:
+        - url: http://localhost:8081
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+  /api/v1/users/{userId}/status:
+    patch:
+      tags: ["Auth - Users"]
+      summary: Update user status
+      operationId: updateUserStatus
+      servers:
+        - url: http://localhost:8081
+      parameters:
+        - $ref: "#/components/parameters/userId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserStatusRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+  /api/v1/users/{userId}/roles:
+    post:
+      tags: ["Auth - Users"]
+      summary: Assign role to user
+      operationId: assignRole
+      servers:
+        - url: http://localhost:8081
+      parameters:
+        - $ref: "#/components/parameters/userId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignRoleRequest"
+      responses:
+        "200":
+          description: User with updated roles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+  /api/v1/users/{userId}/roles/{roleId}:
+    delete:
+      tags: ["Auth - Users"]
+      summary: Remove role from user
+      operationId: removeRole
+      servers:
+        - url: http://localhost:8081
+      parameters:
+        - $ref: "#/components/parameters/userId"
+        - $ref: "#/components/parameters/roleId"
+      responses:
+        "200":
+          description: User with updated roles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+  /api/v1/roles:
+    get:
+      tags: ["Auth - Roles"]
+      summary: List all roles
+      operationId: getAllRoles
+      servers:
+        - url: http://localhost:8081
+      responses:
+        "200":
+          description: List of roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RoleResponse"
+    post:
+      tags: ["Auth - Roles"]
+      summary: Create role (open for bootstrapping)
+      operationId: createRole
+      security: []
+      servers:
+        - url: http://localhost:8081
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleRequest"
+            example:
+              name: PLATFORM_ADMIN
+              scope: PLATFORM
+      responses:
+        "201":
+          description: Role created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleResponse"
+  /api/v1/roles/{roleId}:
+    get:
+      tags: ["Auth - Roles"]
+      summary: Get role by ID
+      operationId: getRole
+      servers:
+        - url: http://localhost:8081
+      parameters:
+        - $ref: "#/components/parameters/roleId"
+      responses:
+        "200":
+          description: Role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/restaurants:
+    get:
+      tags: ["Restaurant - Restaurants"]
+      summary: List all restaurants
+      operationId: getAllRestaurants
+      servers:
+        - url: http://localhost:8082
+      responses:
+        "200":
+          description: List of restaurants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RestaurantResponse"
+    post:
+      tags: ["Restaurant - Restaurants"]
+      summary: Create a restaurant
+      operationId: createRestaurant
+      servers:
+        - url: http://localhost:8082
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRestaurantRequest"
+            example:
+              name: Burger House
+              slug: burger-house
+              status: ACTIVE
+      responses:
+        "201":
+          description: Restaurant created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestaurantResponse"
+  /api/v1/restaurants/{id}:
+    get:
+      tags: ["Restaurant - Restaurants"]
+      summary: Get restaurant by ID
+      operationId: getRestaurant
+      servers:
+        - url: http://localhost:8082
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Restaurant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestaurantResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: ["Restaurant - Restaurants"]
+      summary: Update a restaurant
+      operationId: updateRestaurant
+      servers:
+        - url: http://localhost:8082
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRestaurantRequest"
+      responses:
+        "200":
+          description: Updated restaurant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestaurantResponse"
+  /api/v1/restaurants/{id}/branches:
+    get:
+      tags: ["Restaurant - Branches"]
+      summary: Get branches of a restaurant
+      operationId: getBranches
+      servers:
+        - url: http://localhost:8082
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: List of branches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BranchResponse"
+    post:
+      tags: ["Restaurant - Branches"]
+      summary: Create a branch
+      operationId: createBranch
+      servers:
+        - url: http://localhost:8082
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBranchRequest"
+            example:
+              name: Downtown Branch
+              address: 123 Main Street Dubai
+              phone: "+971501234567"
+              status: ACTIVE
+      responses:
+        "201":
+          description: Branch created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchResponse"
+  /api/v1/branches/{id}:
+    patch:
+      tags: ["Restaurant - Branches"]
+      summary: Update a branch
+      operationId: updateBranch
+      servers:
+        - url: http://localhost:8082
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBranchRequest"
+      responses:
+        "200":
+          description: Updated branch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchResponse"
+  /api/v1/restaurants/{restaurantId}/menus:
+    get:
+      tags: ["Menu - Menus"]
+      summary: Get menus for a restaurant
+      operationId: getMenusByRestaurant
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/restaurantId"
+      responses:
+        "200":
+          description: List of menus
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MenuResponse"
+  /api/v1/menus:
+    post:
+      tags: ["Menu - Menus"]
+      summary: Create a menu
+      operationId: createMenu
+      servers:
+        - url: http://localhost:8083
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMenuRequest"
+            example:
+              restaurantId: 1
+              branchId: 1
+              name: Main Menu
+              active: true
+      responses:
+        "201":
+          description: Menu created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuResponse"
+  /api/v1/menus/{id}:
+    get:
+      tags: ["Menu - Menus"]
+      summary: Get menu by ID
+      operationId: getMenu
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Menu
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuResponse"
+    patch:
+      tags: ["Menu - Menus"]
+      summary: Update a menu
+      operationId: updateMenu
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMenuRequest"
+      responses:
+        "200":
+          description: Updated menu
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuResponse"
+  /api/v1/menus/{menuId}/categories:
+    get:
+      tags: ["Menu - Categories"]
+      summary: Get categories for a menu
+      operationId: getCategoriesByMenu
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/menuId"
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MenuCategoryResponse"
+    post:
+      tags: ["Menu - Categories"]
+      summary: Create a menu category
+      operationId: createCategory
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/menuId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMenuCategoryRequest"
+            example:
+              name: Burgers
+              description: Classic and signature burgers
+              sortOrder: 1
+      responses:
+        "201":
+          description: Category created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuCategoryResponse"
+  /api/v1/restaurants/{restaurantId}/items:
+    get:
+      tags: ["Menu - Items"]
+      summary: Get items for a restaurant
+      operationId: getItemsByRestaurant
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/restaurantId"
+      responses:
+        "200":
+          description: List of menu items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MenuItemResponse"
+  /api/v1/items:
+    post:
+      tags: ["Menu - Items"]
+      summary: Create a menu item
+      operationId: createItem
+      servers:
+        - url: http://localhost:8083
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMenuItemRequest"
+            example:
+              restaurantId: 1
+              name: Classic Cheeseburger
+              description: Beef patty with cheddar lettuce tomato
+              basePrice: 45.00
+              currency: AED
+      responses:
+        "201":
+          description: Menu item created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItemResponse"
+  /api/v1/items/{id}:
+    get:
+      tags: ["Menu - Items"]
+      summary: Get menu item by ID
+      operationId: getItem
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Menu item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItemResponse"
+    patch:
+      tags: ["Menu - Items"]
+      summary: Update a menu item
+      operationId: updateItem
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMenuItemRequest"
+      responses:
+        "200":
+          description: Updated menu item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItemResponse"
+  /api/v1/restaurants/{restaurantId}/modifier-groups:
+    get:
+      tags: ["Menu - Modifier Groups"]
+      summary: Get modifier groups for a restaurant
+      operationId: getModifierGroupsByRestaurant
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/restaurantId"
+      responses:
+        "200":
+          description: List of modifier groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModifierGroupResponse"
+  /api/v1/modifier-groups:
+    post:
+      tags: ["Menu - Modifier Groups"]
+      summary: Create a modifier group
+      operationId: createModifierGroup
+      servers:
+        - url: http://localhost:8083
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModifierGroupRequest"
+            example:
+              restaurantId: 1
+              name: Size
+              minSelections: 1
+              maxSelections: 1
+      responses:
+        "201":
+          description: Modifier group created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModifierGroupResponse"
+  /api/v1/modifier-groups/{id}:
+    get:
+      tags: ["Menu - Modifier Groups"]
+      summary: Get modifier group by ID
+      operationId: getModifierGroup
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Modifier group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModifierGroupResponse"
+  /api/v1/modifier-groups/{groupId}/modifiers:
+    get:
+      tags: ["Menu - Modifiers"]
+      summary: Get modifiers in a group
+      operationId: getModifiers
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      responses:
+        "200":
+          description: List of modifiers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModifierResponse"
+    post:
+      tags: ["Menu - Modifiers"]
+      summary: Create a modifier
+      operationId: createModifier
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - $ref: "#/components/parameters/groupId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModifierRequest"
+            example:
+              name: Large
+              priceDelta: 10.00
+      responses:
+        "201":
+          description: Modifier created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModifierResponse"
+  /api/v1/internal/menu/items/{itemId}:
+    get:
+      tags: ["Menu - Internal"]
+      summary: "Internal: get menu item snapshot"
+      operationId: getItemInternal
+      security: []
+      servers:
+        - url: http://localhost:8083
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Menu item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItemResponse"
+  /api/v1/customers:
+    get:
+      tags: ["Customer - Customers"]
+      summary: List all customers
+      operationId: getAllCustomers
+      servers:
+        - url: http://localhost:8084
+      responses:
+        "200":
+          description: List of customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerResponse"
+    post:
+      tags: ["Customer - Customers"]
+      summary: Create a customer
+      operationId: createCustomer
+      servers:
+        - url: http://localhost:8084
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerRequest"
+            example:
+              fullName: John Doe
+              email: john.doe@example.com
+              phone: "+971509876543"
+      responses:
+        "201":
+          description: Customer created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+  /api/v1/customers/{id}:
+    get:
+      tags: ["Customer - Customers"]
+      summary: Get customer by ID
+      operationId: getCustomer
+      servers:
+        - url: http://localhost:8084
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+    patch:
+      tags: ["Customer - Customers"]
+      summary: Update a customer
+      operationId: updateCustomer
+      servers:
+        - url: http://localhost:8084
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomerRequest"
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+  /api/v1/customers/{customerId}/addresses:
+    get:
+      tags: ["Customer - Addresses"]
+      summary: Get customer addresses
+      operationId: getAddresses
+      servers:
+        - url: http://localhost:8084
+      parameters:
+        - $ref: "#/components/parameters/customerId"
+      responses:
+        "200":
+          description: List of addresses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerAddressResponse"
+    post:
+      tags: ["Customer - Addresses"]
+      summary: Add address to customer
+      operationId: addAddress
+      servers:
+        - url: http://localhost:8084
+      parameters:
+        - $ref: "#/components/parameters/customerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAddressRequest"
+            example:
+              label: Home
+              addressLine1: 456 Sheikh Zayed Road
+              city: Dubai
+              country: UAE
+              isDefault: true
+      responses:
+        "201":
+          description: Address added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAddressResponse"
+  /api/v1/customers/{customerId}/addresses/{addressId}:
+    patch:
+      tags: ["Customer - Addresses"]
+      summary: Update customer address
+      operationId: updateAddress
+      servers:
+        - url: http://localhost:8084
+      parameters:
+        - $ref: "#/components/parameters/customerId"
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAddressRequest"
+      responses:
+        "200":
+          description: Updated address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAddressResponse"
+  /api/v1/orders:
+    post:
+      tags: ["Order - Orders"]
+      summary: Create a new order
+      operationId: createOrder
+      servers:
+        - url: http://localhost:8085
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+            example:
+              restaurantId: 1
+              branchId: 1
+              customerId: 1
+              orderType: DINE_IN
+              currency: AED
+              items:
+                - menuItemId: 1
+                  itemNameSnapshot: Classic Cheeseburger
+                  unitPriceSnapshot: 45.00
+                  quantity: 2
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+  /api/v1/orders/{id}:
+    get:
+      tags: ["Order - Orders"]
+      summary: Get order by ID
+      operationId: getOrder
+      servers:
+        - url: http://localhost:8085
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/orders/{id}/items:
+    get:
+      tags: ["Order - Orders"]
+      summary: Get items for an order
+      operationId: getOrderItems
+      servers:
+        - url: http://localhost:8085
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: List of order items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderItemResponse"
+  /api/v1/orders/{id}/payment-summary:
+    get:
+      tags: ["Order - Orders"]
+      summary: Get payment context for an order
+      operationId: getOrderPaymentContext
+      servers:
+        - url: http://localhost:8085
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Order payment context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPaymentContextResponse"
+  /api/v1/orders/{id}/status:
+    patch:
+      tags: ["Order - Orders"]
+      summary: Update order status
+      operationId: updateOrderStatus
+      servers:
+        - url: http://localhost:8085
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrderStatusRequest"
+            example:
+              status: ACCEPTED
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+  /api/v1/orders/{id}/payment-status:
+    patch:
+      tags: ["Order - Orders"]
+      summary: Update order payment status
+      operationId: updateOrderPaymentStatus
+      servers:
+        - url: http://localhost:8085
+      parameters:
+        - $ref: "#/components/parameters/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePaymentStatusRequest"
+            example:
+              paymentStatus: PAID
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+  /api/v1/internal/orders/{orderId}/payment-context:
+    get:
+      tags: ["Order - Internal"]
+      summary: "Internal: get order payment context"
+      operationId: getPaymentContext
+      security: []
+      servers:
+        - url: http://localhost:8085
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Order payment context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPaymentContextResponse"
+  /api/v1/payments/full:
+    post:
+      tags: ["Payment - Payments"]
+      summary: Full payment for an order
+      operationId: createFullPayment
+      servers:
+        - url: http://localhost:8086
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FullPaymentRequest"
+            example:
+              orderId: 1
+              customerId: 1
+              amount: 90.00
+              currency: AED
+              provider: CTPAY
+              method: CARD
+              paymentReference: REF-001
+      responses:
+        "201":
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+  /api/v1/payments/split:
+    post:
+      tags: ["Payment - Payments"]
+      summary: Equal-split payment contribution
+      operationId: createSplitPayment
+      servers:
+        - url: http://localhost:8086
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitPaymentRequest"
+            example:
+              orderId: 1
+              splitAmount: 45.00
+              totalPeople: 2
+              currency: AED
+              provider: CTPAY
+              method: CARD
+      responses:
+        "201":
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+  /api/v1/payments/custom:
+    post:
+      tags: ["Payment - Payments"]
+      summary: Custom-amount payment
+      operationId: createCustomPayment
+      servers:
+        - url: http://localhost:8086
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomPaymentRequest"
+            example:
+              orderId: 1
+              amount: 60.00
+              currency: AED
+              provider: CASH
+              method: CASH
+      responses:
+        "201":
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+  /api/v1/payments/by-item:
+    post:
+      tags: ["Payment - Payments"]
+      summary: Pay by line-item allocation
+      operationId: createByItemPayment
+      servers:
+        - url: http://localhost:8086
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ByItemPaymentRequest"
+            example:
+              orderId: 1
+              currency: AED
+              provider: CTPAY
+              method: WALLET
+              items:
+                - orderItemId: 1
+                  quantity: 1
+                  amount: 45.00
+      responses:
+        "201":
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+  /api/v1/payments/{paymentId}:
+    get:
+      tags: ["Payment - Payments"]
+      summary: Get payment by ID
+      operationId: getPayment
+      servers:
+        - url: http://localhost:8086
+      parameters:
+        - $ref: "#/components/parameters/paymentId"
+      responses:
+        "200":
+          description: Payment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/payments/{paymentId}/refunds:
+    post:
+      tags: ["Payment - Refunds"]
+      summary: Refund a payment
+      operationId: createRefund
+      servers:
+        - url: http://localhost:8086
+      parameters:
+        - $ref: "#/components/parameters/paymentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundRequest"
+            examples:
+              full_refund:
+                summary: Full refund (omit amount)
+                value:
+                  reason: Order cancelled
+              partial_refund:
+                summary: Partial refund
+                value:
+                  amount: 45.00
+                  reason: Partial return
+      responses:
+        "201":
+          description: Refund created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefundResponse"
+  /api/v1/orders/{orderId}/payments:
+    get:
+      tags: ["Payment - Payments"]
+      summary: List payments for an order
+      operationId: getPaymentsByOrder
+      servers:
+        - url: http://localhost:8086
+      parameters:
+        - $ref: "#/components/parameters/orderId"
+      responses:
+        "200":
+          description: List of payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentResponse"
+  /api/v1/orders/{orderId}/payment-allocations:
+    get:
+      tags: ["Payment - Payments"]
+      summary: List payment allocations for an order
+      operationId: getAllocationsByOrder
+      servers:
+        - url: http://localhost:8086
+      parameters:
+        - $ref: "#/components/parameters/orderId"
+      responses:
+        "200":
+          description: List of allocations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentAllocationResponse"
+  /api/v1/orders/{orderId}/payment-summary:
+    get:
+      tags: ["Payment - Payments"]
+      summary: Get payment summary for an order
+      operationId: getOrderPaymentSummary
+      servers:
+        - url: http://localhost:8086
+      parameters:
+        - $ref: "#/components/parameters/orderId"
+      responses:
+        "200":
+          description: Order payment summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPaymentSummaryResponse"
+  /api/v1/notification-logs:
+    get:
+      tags: ["Notification - Logs"]
+      summary: List all notification logs
+      operationId: getAllNotificationLogs
+      servers:
+        - url: http://localhost:8087
+      responses:
+        "200":
+          description: List of notification logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotificationLogResponse"
+  /api/v1/notification-logs/{id}:
+    get:
+      tags: ["Notification - Logs"]
+      summary: Get notification log by ID
+      operationId: getNotificationLog
+      servers:
+        - url: http://localhost:8087
+      parameters:
+        - $ref: "#/components/parameters/id"
+      responses:
+        "200":
+          description: Notification log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationLogResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/reports/daily:
+    get:
+      tags: ["Reporting - Reports"]
+      summary: Get daily sales reports
+      operationId: getDailyReports
+      servers:
+        - url: http://localhost:8088
+      parameters:
+        - name: restaurantId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: branchId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: "ISO-8601 date e.g. 2026-05-06"
+      responses:
+        "200":
+          description: List of daily sales reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailySalesReportResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    userId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    roleId:
+      name: roleId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    restaurantId:
+      name: restaurantId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    menuId:
+      name: menuId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    groupId:
+      name: groupId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    customerId:
+      name: customerId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    orderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    paymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  responses:
+    Unauthorized:
+      description: Authentication required or token invalid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    CreateUserRequest:
+      type: object
+      required: [fullName, email, password]
+      properties:
+        restaurantId:
+          type: integer
+          format: int64
+          nullable: true
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        fullName:
+          type: string
+          maxLength: 128
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/UserStatus"
+    AssignRoleRequest:
+      type: object
+      required: [roleId]
+      properties:
+        roleId:
+          type: integer
+          format: int64
+    CreateRoleRequest:
+      type: object
+      required: [name, scope]
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        scope:
+          $ref: "#/components/schemas/RoleScope"
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int64
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+          nullable: true
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        fullName:
+          type: string
+        email:
+          type: string
+        status:
+          $ref: "#/components/schemas/UserStatus"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoleResponse"
+          uniqueItems: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RoleResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        scope:
+          $ref: "#/components/schemas/RoleScope"
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PermissionResponse"
+    PermissionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+    UserStatus:
+      type: string
+      enum: [ACTIVE, DISABLED]
+    RoleScope:
+      type: string
+      enum: [PLATFORM, RESTAURANT, BRANCH]
+    CreateRestaurantRequest:
+      type: object
+      required: [name, slug, status]
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        slug:
+          type: string
+          maxLength: 64
+          pattern: "^[a-z0-9-]+$"
+        status:
+          $ref: "#/components/schemas/RestaurantStatus"
+    UpdateRestaurantRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/RestaurantStatus"
+    CreateBranchRequest:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        address:
+          type: string
+          maxLength: 256
+        phone:
+          type: string
+          maxLength: 32
+        status:
+          $ref: "#/components/schemas/BranchStatus"
+    UpdateBranchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        status:
+          $ref: "#/components/schemas/BranchStatus"
+    RestaurantResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        slug:
+          type: string
+        status:
+          $ref: "#/components/schemas/RestaurantStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    BranchResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        status:
+          $ref: "#/components/schemas/BranchStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RestaurantStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE, SUSPENDED]
+    BranchStatus:
+      type: string
+      enum: [ACTIVE, CLOSED, TEMPORARILY_CLOSED]
+    CreateMenuRequest:
+      type: object
+      required: [restaurantId, name, active]
+      properties:
+        restaurantId:
+          type: integer
+          format: int64
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        name:
+          type: string
+          maxLength: 128
+        active:
+          type: boolean
+    UpdateMenuRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        active:
+          type: boolean
+    CreateMenuCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+        sortOrder:
+          type: integer
+    CreateMenuItemRequest:
+      type: object
+      required: [restaurantId, name, basePrice]
+      properties:
+        restaurantId:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 128
+        description:
+          type: string
+        basePrice:
+          type: number
+          format: double
+          minimum: 0
+        currency:
+          type: string
+          example: AED
+    UpdateMenuItemRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        basePrice:
+          type: number
+          format: double
+        available:
+          type: boolean
+    CreateModifierGroupRequest:
+      type: object
+      required: [restaurantId, name, minSelections, maxSelections]
+      properties:
+        restaurantId:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 128
+        minSelections:
+          type: integer
+          minimum: 0
+        maxSelections:
+          type: integer
+          minimum: 1
+    CreateModifierRequest:
+      type: object
+      required: [name, priceDelta]
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        priceDelta:
+          type: number
+          format: double
+    MenuResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        name:
+          type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MenuCategoryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        menuId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        sortOrder:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MenuItemResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        basePrice:
+          type: number
+          format: double
+        currency:
+          type: string
+        available:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ModifierGroupResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        minSelections:
+          type: integer
+        maxSelections:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ModifierResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        modifierGroupId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        priceDelta:
+          type: number
+          format: double
+        available:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateCustomerRequest:
+      type: object
+      required: [fullName, email]
+      properties:
+        fullName:
+          type: string
+          maxLength: 128
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          maxLength: 32
+    UpdateCustomerRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+    CreateAddressRequest:
+      type: object
+      required: [addressLine1, isDefault]
+      properties:
+        label:
+          type: string
+          example: Home
+        addressLine1:
+          type: string
+          maxLength: 256
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        isDefault:
+          type: boolean
+    UpdateAddressRequest:
+      type: object
+      properties:
+        label:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        isDefault:
+          type: boolean
+    CustomerResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CustomerAddressResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        customerId:
+          type: integer
+          format: int64
+        label:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateOrderRequest:
+      type: object
+      required: [restaurantId, customerId, orderType, items]
+      properties:
+        restaurantId:
+          type: integer
+          format: int64
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        customerId:
+          type: integer
+          format: int64
+        orderType:
+          $ref: "#/components/schemas/OrderType"
+        currency:
+          type: string
+          example: AED
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateOrderItemRequest"
+    CreateOrderItemRequest:
+      type: object
+      required: [menuItemId, itemNameSnapshot, unitPriceSnapshot, quantity]
+      properties:
+        menuItemId:
+          type: integer
+          format: int64
+        itemNameSnapshot:
+          type: string
+        unitPriceSnapshot:
+          type: number
+          format: double
+        quantity:
+          type: integer
+          minimum: 1
+        notes:
+          type: string
+        modifiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateOrderItemModifierRequest"
+    CreateOrderItemModifierRequest:
+      type: object
+      required: [modifierId, modifierNameSnapshot, priceDeltaSnapshot, quantity]
+      properties:
+        modifierId:
+          type: integer
+          format: int64
+        modifierNameSnapshot:
+          type: string
+        priceDeltaSnapshot:
+          type: number
+          format: double
+        quantity:
+          type: integer
+          minimum: 1
+    UpdateOrderStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+    UpdatePaymentStatusRequest:
+      type: object
+      required: [paymentStatus]
+      properties:
+        paymentStatus:
+          $ref: "#/components/schemas/OrderPaymentStatus"
+    OrderResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        customerId:
+          type: integer
+          format: int64
+        orderNumber:
+          type: string
+        orderType:
+          $ref: "#/components/schemas/OrderType"
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        subtotalAmount:
+          type: number
+          format: double
+        discountAmount:
+          type: number
+          format: double
+        taxAmount:
+          type: number
+          format: double
+        serviceFeeAmount:
+          type: number
+          format: double
+        deliveryFeeAmount:
+          type: number
+          format: double
+        totalAmount:
+          type: number
+          format: double
+        currency:
+          type: string
+        paymentStatus:
+          $ref: "#/components/schemas/OrderPaymentStatus"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrderItemResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        menuItemId:
+          type: integer
+          format: int64
+        itemNameSnapshot:
+          type: string
+        unitPriceSnapshot:
+          type: number
+          format: double
+        quantity:
+          type: integer
+        subtotalAmount:
+          type: number
+          format: double
+        notes:
+          type: string
+        modifiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemModifierResponse"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrderItemModifierResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        modifierId:
+          type: integer
+          format: int64
+        modifierNameSnapshot:
+          type: string
+        priceDeltaSnapshot:
+          type: number
+          format: double
+        quantity:
+          type: integer
+    OrderPaymentContextResponse:
+      type: object
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        orderNumber:
+          type: string
+        totalAmount:
+          type: number
+          format: double
+        currency:
+          type: string
+        paymentStatus:
+          $ref: "#/components/schemas/OrderPaymentStatus"
+    OrderType:
+      type: string
+      enum: [DINE_IN, TAKEAWAY, DELIVERY, ONLINE]
+    OrderStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, PREPARING, READY, COMPLETED, CANCELLED]
+    OrderPaymentStatus:
+      type: string
+      enum: [UNPAID, PARTIALLY_PAID, PAID, REFUNDED, OVERPAID]
+    FullPaymentRequest:
+      type: object
+      required: [orderId, amount, currency, provider, method]
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        customerId:
+          type: integer
+          format: int64
+          nullable: true
+        amount:
+          type: number
+          format: double
+          minimum: 0
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        provider:
+          $ref: "#/components/schemas/PaymentProvider"
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        paymentReference:
+          type: string
+          maxLength: 64
+    SplitPaymentRequest:
+      type: object
+      required: [orderId, splitAmount, totalPeople, currency, provider, method]
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        customerId:
+          type: integer
+          format: int64
+          nullable: true
+        splitAmount:
+          type: number
+          format: double
+        totalPeople:
+          type: integer
+          minimum: 2
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        provider:
+          $ref: "#/components/schemas/PaymentProvider"
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        paymentReference:
+          type: string
+          maxLength: 64
+    CustomPaymentRequest:
+      type: object
+      required: [orderId, amount, currency, provider, method]
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        customerId:
+          type: integer
+          format: int64
+          nullable: true
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        provider:
+          $ref: "#/components/schemas/PaymentProvider"
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        paymentReference:
+          type: string
+          maxLength: 64
+    ByItemPaymentRequest:
+      type: object
+      required: [orderId, currency, provider, method, items]
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        customerId:
+          type: integer
+          format: int64
+          nullable: true
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        provider:
+          $ref: "#/components/schemas/PaymentProvider"
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        paymentReference:
+          type: string
+          maxLength: 64
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ItemAllocationRequest"
+    ItemAllocationRequest:
+      type: object
+      required: [orderItemId, quantity, amount]
+      properties:
+        orderItemId:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          minimum: 1
+        amount:
+          type: number
+          format: double
+    RefundRequest:
+      type: object
+      properties:
+        amount:
+          type: number
+          format: double
+          nullable: true
+          description: Omit for full refund
+        reason:
+          type: string
+    PaymentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        orderId:
+          type: integer
+          format: int64
+        customerId:
+          type: integer
+          format: int64
+          nullable: true
+        paymentReference:
+          type: string
+        provider:
+          $ref: "#/components/schemas/PaymentProvider"
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        paymentType:
+          $ref: "#/components/schemas/PaymentType"
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentAllocationResponse"
+        refunds:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefundResponse"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PaymentAllocationResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        paymentId:
+          type: integer
+          format: int64
+        orderId:
+          type: integer
+          format: int64
+        orderItemId:
+          type: integer
+          format: int64
+          nullable: true
+        allocatedQuantity:
+          type: integer
+          nullable: true
+        allocatedAmount:
+          type: number
+          format: double
+        allocationType:
+          $ref: "#/components/schemas/AllocationType"
+        createdAt:
+          type: string
+          format: date-time
+    OrderPaymentSummaryResponse:
+      type: object
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        totalPaid:
+          type: number
+          format: double
+        totalRefunded:
+          type: number
+          format: double
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentAllocationResponse"
+    RefundResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        paymentId:
+          type: integer
+          format: int64
+        amount:
+          type: number
+          format: double
+        reason:
+          type: string
+        status:
+          $ref: "#/components/schemas/RefundStatus"
+        providerRefundReference:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    PaymentProvider:
+      type: string
+      enum: [STRIPE, PAYPAL, CASH, CARD_TERMINAL, CTPAY]
+    PaymentMethod:
+      type: string
+      enum: [CARD, CASH, WALLET, BANK_TRANSFER]
+    PaymentStatus:
+      type: string
+      enum: [PENDING, SUCCEEDED, FAILED, CANCELLED, REFUNDED]
+    PaymentType:
+      type: string
+      enum: [FULL, SPLIT_EQUAL, CUSTOM_AMOUNT, BY_ITEM]
+    AllocationType:
+      type: string
+      enum: [ORDER_TOTAL, ITEM, CUSTOM]
+    RefundStatus:
+      type: string
+      enum: [PENDING, SUCCEEDED, FAILED]
+    NotificationLogResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        recipientType:
+          $ref: "#/components/schemas/RecipientType"
+        recipientId:
+          type: integer
+          format: int64
+        channel:
+          $ref: "#/components/schemas/NotificationChannel"
+        templateName:
+          type: string
+        status:
+          $ref: "#/components/schemas/NotificationStatus"
+        providerReference:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RecipientType:
+      type: string
+      enum: [CUSTOMER, RESTAURANT, STAFF]
+    NotificationChannel:
+      type: string
+      enum: [EMAIL, SMS, PUSH, WHATSAPP]
+    NotificationStatus:
+      type: string
+      enum: [PENDING, SENT, FAILED]
+    DailySalesReportResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        restaurantId:
+          type: integer
+          format: int64
+        branchId:
+          type: integer
+          format: int64
+          nullable: true
+        reportDate:
+          type: string
+          format: date
+        totalOrders:
+          type: integer
+        grossSales:
+          type: number
+          format: double
+        netSales:
+          type: number
+          format: double
+        totalRefunds:
+          type: number
+          format: double
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

@@ -375,7 +375,10 @@
   overflow: hidden;
   animation: cp-fade-up 0.24s var(--ease-out);
 }
-.cp-modal__panel--lg { max-width: 640px; }
+.cp-modal__panel--lg      { max-width: 640px; }
+.cp-modal__panel--invoice { max-width: 760px; }
+.cp-modal__panel--xl      { max-width: 1120px; height: calc(100vh - var(--space-7)); }
+.cp-modal__panel--xl .cp-modal__body { padding: 0; }
 .cp-modal__header {
   display: flex;
   align-items: flex-start;

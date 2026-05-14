@@ -1,0 +1,1 @@
+export { RestaurantManagement } from './RestaurantManagement';
