@@ -7,7 +7,9 @@ import { useAuth } from '@/app/context/AuthContext';
  * if the user somehow already completed authentication.
  */
 export function VerifyRoute() {
-  const { user, pendingUser } = useAuth();
+  const { user, pendingUser, loading } = useAuth();
+
+  if (loading) return null;
 
   if (user) {
     return <Navigate to="/dashboard" replace />;

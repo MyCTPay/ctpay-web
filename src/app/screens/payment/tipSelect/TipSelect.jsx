@@ -7,8 +7,8 @@ function subtotal(items) {
   return items.reduce((sum, i) => sum + i.price * i.qty, 0);
 }
 
-export function TipSelect({ onNext, onBack }) {
-  const base = subtotal(order.items);
+export function TipSelect({ onNext, onBack, baseAmount }) {
+  const base = baseAmount !== undefined ? baseAmount : subtotal(order.items);
   const [selectedTip, setSelectedTip] = useState(15);
   const [customTip, setCustomTip] = useState('');
 

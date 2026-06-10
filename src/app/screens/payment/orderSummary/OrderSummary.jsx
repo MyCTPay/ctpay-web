@@ -53,7 +53,7 @@ export function OrderSummary({ onNext, onBack }) {
             icon={<Icon name="arrow" size={18} />}
             onClick={onNext}
           >
-            Add a tip
+            Choose how to pay
           </Button>
         </div>
       </Container>

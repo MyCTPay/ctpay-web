@@ -1,0 +1,1 @@
+export { ComplaintsManagement } from './ComplaintsManagement';

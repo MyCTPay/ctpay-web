@@ -6,7 +6,9 @@ import { useAuth } from '@/app/context/AuthContext';
  * Redirects to /sign-in otherwise, preserving the intended destination.
  */
 export function ProtectedRoute() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) return null;
 
   if (!user) {
     return <Navigate to="/sign-in" replace />;

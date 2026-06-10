@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '@/admin/context/AdminAuthContext';
+import { AUTH_LOGIN_URL } from '@/config/api';
 import { Logo } from '@/common/logo';
 import { AdminIcon } from '@/common/icon';
 import { Alert } from '@/common/alert';
@@ -8,21 +9,24 @@ import { Field } from '@/common/field';
 import { Input } from '@/common/input';
 import { PasswordInput } from '@/common/passwordInput';
 
-const DEMO_ADMINS = {
-  'admin@ctpay.io': { password: 'ctpay123', name: 'Platform Admin' },
+const DEMO = {
+  email: 'admin@ctpay.com',
+  password: 'demo',
+  admin: { email: 'admin@ctpay.com', name: 'Admin', roles: ['SUPER_ADMIN'] },
 };
 
 export function AdminSignIn() {
-  const { signIn }    = useAdminAuth();
-  const navigate      = useNavigate();
-  const [email, setEmail]         = useState('');
-  const [password, setPassword]   = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError]         = useState('');
-  const [touched, setTouched]     = useState({ email: false, password: false });
+  const { signIn, signInDirect } = useAdminAuth();
+  const navigate                 = useNavigate();
 
-  const emailError    = touched.email    && !email.trim()    ? 'Email is required' : '';
-  const passwordError = touched.password && !password        ? 'Password is required' : '';
+  const [email,      setEmail]      = useState('');
+  const [password,   setPassword]   = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error,      setError]      = useState('');
+  const [touched,    setTouched]    = useState({ email: false, password: false });
+
+  const emailError    = touched.email    && !email.trim() ? 'Email is required'    : '';
+  const passwordError = touched.password && !password     ? 'Password is required' : '';
 
   const submit = async e => {
     e.preventDefault();
@@ -31,17 +35,38 @@ export function AdminSignIn() {
 
     setSubmitting(true);
     setError('');
-    await new Promise(r => setTimeout(r, 600));
 
-    const account = DEMO_ADMINS[email.trim().toLowerCase()];
-    if (!account || account.password !== password) {
-      setError('Invalid credentials. Check your email and password.');
-      setSubmitting(false);
+    if (email.trim().toLowerCase() === DEMO.email && password === DEMO.password) {
+      signInDirect(DEMO.admin);
+      navigate('/admin/dashboard');
       return;
     }
 
-    signIn({ email: email.trim().toLowerCase(), name: account.name });
-    navigate('/admin/dashboard');
+    try {
+      const res = await fetch(AUTH_LOGIN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
+
+      if (!res.ok) {
+        let message = 'Invalid credentials. Check your email and password.';
+        try {
+          const body = await res.json();
+          message = body.message ?? body.error ?? message;
+        } catch { /* use default message */ }
+        setError(message);
+        return;
+      }
+
+      const data = await res.json();
+      signIn(data);
+      navigate('/admin/dashboard');
+    } catch {
+      setError('Network error. Please check your connection.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -68,7 +93,7 @@ export function AdminSignIn() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 onBlur={() => setTouched(t => ({ ...t, email: true }))}
-                placeholder="you@ctpay.io"
+                placeholder="you@ctpay.com"
                 autoComplete="email"
                 autoFocus
                 error={emailError}
@@ -96,16 +121,15 @@ export function AdminSignIn() {
               {!submitting && <AdminIcon.ArrowRight />}
             </button>
           </form>
+        </div>
 
-          <div style={{
-            fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--color-text-muted)',
-            padding: 'var(--space-3) var(--space-4)',
-            border: '1px dashed var(--color-border-strong)',
-            borderRadius: 'var(--radius-md)',
-            textTransform: 'uppercase', letterSpacing: '0.08em',
-          }}>
-            Demo · <span style={{ color: 'var(--color-text-primary)' }}>admin@ctpay.io / ctpay123</span>
-          </div>
+        <div style={{
+          fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--color-text-muted)',
+          padding: 'var(--space-3) var(--space-4)',
+          border: '1px dashed var(--color-border-strong)', borderRadius: 'var(--radius-md)',
+          textTransform: 'uppercase', letterSpacing: '0.08em',
+        }}>
+          Demo · {DEMO.email} / <span style={{ color: 'var(--color-text-primary)' }}>demo</span>
         </div>
 
         <div className="cp-admin-login__foot">

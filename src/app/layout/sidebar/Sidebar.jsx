@@ -3,14 +3,14 @@ import { Logo } from '@/common/logo';
 import { AdminIcon } from '@/common/icon';
 
 const NAV_ITEMS = [
-  { path: '/dashboard',              label: 'Dashboard',        icon: 'Dashboard', end: true },
-  { path: '/dashboard/staff',        label: 'Staff Management', icon: 'Staff' },
-  { path: '/dashboard/menu',        label: 'Menu Management',  icon: 'Menu' },
-  { path: '/dashboard/tables',      label: 'Table Management', icon: 'Table' },
-  { path: '/dashboard/orders',      label: 'Order Management', icon: 'Order' },
-  { path: '/dashboard/transactions',label: 'Transactions',     icon: 'Transactions' },
-  { path: '/dashboard/complaints',  label: 'Complaints',       icon: 'Complaint' },
-  { path: '/dashboard/settings',    label: 'Settings',         icon: 'Settings' },
+  { path: '/dashboard',     label: 'Dashboard',        icon: 'Dashboard', end: true },
+  { path: '/staff',         label: 'Staff Management', icon: 'Staff' },
+  { path: '/menu',          label: 'Menu Management',  icon: 'Menu' },
+  { path: '/tables',        label: 'Table Management', icon: 'Table' },
+  { path: '/orders',        label: 'Order Management', icon: 'Order' },
+  { path: '/transactions',  label: 'Transactions',     icon: 'Transactions' },
+  { path: '/complaints',    label: 'Complaints',       icon: 'Complaint' },
+  { path: '/settings',      label: 'Settings',         icon: 'Settings' },
 ];
 
 export function Sidebar({ onLogout, user }) {

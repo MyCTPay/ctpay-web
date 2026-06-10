@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
+import { AUTH_LOGIN_URL } from '@/config/api';
 import { Logo } from '@/common/logo';
 import { AdminIcon } from '@/common/icon';
 import { Alert } from '@/common/alert';
@@ -8,17 +9,10 @@ import { Tabs } from '@/common/tabs';
 import { Field } from '@/common/field';
 import { Input } from '@/common/input';
 import { PasswordInput } from '@/common/passwordInput';
-import { Checkbox } from '@/common/checkbox';
 
 const DEMO = {
-  restaurant: {
-    trattoria: { password: 'olive123', verified: true,  email: 'owner@trattoriaroma.com', displayName: 'Trattoria Roma' },
-    kaiseki:   { password: 'kaiseki1', verified: false, email: 'hello@kaiseki-omakase.jp', displayName: 'Kaiseki Omakase' },
-  },
-  staff: {
-    marco: { password: 'marco123', verified: true,  email: 'marco@trattoriaroma.com', displayName: 'Marco Bianchi', restaurant: 'Trattoria Roma' },
-    elena: { password: 'elena123', verified: false, email: 'elena@trattoriaroma.com', displayName: 'Elena Rossi',   restaurant: 'Trattoria Roma' },
-  },
+  restaurant: { email: 'demo@restaurant.com', password: 'demo', user: { role: 'restaurant', username: 'demo', email: 'demo@restaurant.com', displayName: 'Demo Restaurant', verified: true, restaurant: null } },
+  staff:      { email: 'demo@staff.com',      password: 'demo', user: { role: 'staff',      username: 'demo', email: 'demo@staff.com',      displayName: 'Demo Staff',       verified: true, restaurant: 'Demo Restaurant' } },
 };
 
 function AuthShell({ children }) {
@@ -68,48 +62,61 @@ function AuthShell({ children }) {
 }
 
 export function SignIn() {
-  const { signIn } = useAuth();
+  const { signIn, signInDirect } = useAuth();
   const navigate = useNavigate();
-  const [role, setRole] = useState('restaurant');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(true);
+  const [role,       setRole]       = useState('restaurant');
+  const [email,      setEmail]      = useState('');
+  const [password,   setPassword]   = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [touched, setTouched] = useState({ username: false, password: false });
+  const [error,      setError]      = useState('');
+  const [touched,    setTouched]    = useState({ email: false, password: false });
 
   useEffect(() => { setError(''); }, [role]);
 
-  const usernameError = touched.username && !username.trim() ? 'Username is required' : '';
-  const passwordError = touched.password && !password ? 'Password is required' : '';
+  const emailError    = touched.email    && !email.trim() ? 'Email is required'    : '';
+  const passwordError = touched.password && !password     ? 'Password is required' : '';
 
   const submit = async e => {
     e.preventDefault();
-    setTouched({ username: true, password: true });
-    if (!username.trim() || !password) return;
+    setTouched({ email: true, password: true });
+    if (!email.trim() || !password) return;
 
     setSubmitting(true);
     setError('');
-    await new Promise(r => setTimeout(r, 700));
 
-    const account = DEMO[role]?.[username.trim().toLowerCase()];
-    if (!account || account.password !== password) {
-      setError("Those credentials don't match an account. Try again or contact support.");
+    const demo = DEMO[role];
+    if (demo && email.trim().toLowerCase() === demo.email && password === demo.password) {
+      const userData = signInDirect(demo.user);
       setSubmitting(false);
+      navigate(userData?.verified !== false ? '/dashboard' : '/verify');
       return;
     }
 
-    const userData = {
-      role,
-      username: username.trim().toLowerCase(),
-      verified: account.verified,
-      email: account.email,
-      displayName: account.displayName,
-      restaurant: account.restaurant,
-    };
-    signIn(userData);
-    setSubmitting(false);
-    navigate(account.verified ? '/dashboard' : '/verify');
+    try {
+      const res = await fetch(AUTH_LOGIN_URL, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ email: email.trim().toLowerCase(), password, role }),
+      });
+
+      if (!res.ok) {
+        let message = "Those credentials don't match an account. Try again or contact support.";
+        try {
+          const body = await res.json();
+          message = body.message ?? body.error ?? message;
+        } catch { /* use default */ }
+        setError(message);
+        return;
+      }
+
+      const data     = await res.json();
+      const userData = signIn(data);
+      navigate(userData?.verified !== false ? '/dashboard' : '/verify');
+    } catch {
+      setError('Network error. Please check your connection.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -131,15 +138,16 @@ export function SignIn() {
       {error && <Alert variant="danger">{error}</Alert>}
 
       <form className="cp-stack cp-stack-5" onSubmit={submit} noValidate>
-        <Field label="Username" htmlFor="login-username" error={usernameError}>
+        <Field label="Email" htmlFor="login-email" error={emailError}>
           <Input
-            id="login-username"
-            value={username}
-            onChange={e => setUsername(e.target.value)}
-            onBlur={() => setTouched(t => ({ ...t, username: true }))}
-            placeholder={role === 'restaurant' ? 'trattoria' : 'marco'}
-            autoComplete="username"
-            error={usernameError}
+            id="login-email"
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            onBlur={() => setTouched(t => ({ ...t, email: true }))}
+            placeholder="you@restaurant.com"
+            autoComplete="email"
+            error={emailError}
             autoFocus
           />
         </Field>
@@ -161,12 +169,6 @@ export function SignIn() {
           />
         </Field>
 
-        <div className="cp-row-between" style={{ marginTop: 'calc(-1 * var(--space-2))' }}>
-          <Checkbox id="remember" checked={remember} onChange={setRemember}>
-            Keep me signed in
-          </Checkbox>
-        </div>
-
         <button
           type="submit"
           className={`cp-btn cp-btn--primary cp-btn--lg cp-btn--block`}
@@ -177,20 +179,20 @@ export function SignIn() {
         </button>
       </form>
 
-      <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--color-text-muted)', textAlign: 'center' }}>
-        New to CTPay?{' '}
-        <a href="#" className="cp-link" onClick={e => e.preventDefault()}>Set up your restaurant</a>
-      </div>
-
       <div style={{
         fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--color-text-muted)',
         padding: 'var(--space-3) var(--space-4)',
         border: '1px dashed var(--color-border-strong)', borderRadius: 'var(--radius-md)',
         textTransform: 'uppercase', letterSpacing: '0.08em',
       }}>
-        Demo · restaurant: <span style={{ color: 'var(--color-text-primary)' }}>trattoria / olive123</span>
-        &nbsp;·&nbsp;staff: <span style={{ color: 'var(--color-text-primary)' }}>marco / marco123</span>
+        Demo · {DEMO[role].email} / <span style={{ color: 'var(--color-text-primary)' }}>demo</span>
       </div>
+
+      <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+        New to CTPay?{' '}
+        <a href="#" className="cp-link" onClick={e => e.preventDefault()}>Set up your restaurant</a>
+      </div>
+
     </AuthShell>
   );
 }

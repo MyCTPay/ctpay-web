@@ -6,7 +6,9 @@ import { useAuth } from '@/app/context/AuthContext';
  * Redirects already-authenticated users to /dashboard.
  */
 export function GuestRoute() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) return null;
 
   if (user) {
     return <Navigate to="/dashboard" replace />;

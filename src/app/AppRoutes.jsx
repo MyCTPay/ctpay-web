@@ -4,20 +4,18 @@ import { GuestRoute } from '@/app/router/GuestRoute';
 import { VerifyRoute } from '@/app/router/VerifyRoute';
 import { ProtectedRoute } from '@/app/router/ProtectedRoute';
 import { SignIn, Verify } from '@/app/screens/auth';
-import {
-  DashboardShell,
-  DashboardHome,
-  MenuManagement,
-  TableManagement,
-  OrderManagement,
-  Transactions,
-} from '@/app/screens/dashboard';
+import { DashboardShell, DashboardHome } from '@/app/screens/dashboard';
+import { MenuManagement } from '@/app/screens/menu';
+import { TableManagement } from '@/app/screens/tables';
+import { OrderManagement } from '@/app/screens/orders';
+import { Transactions } from '@/app/screens/transactions';
+import { Complaints } from '@/app/screens/complaints';
 import { ApiDocs } from '@/app/screens/apiDocs';
+import { PaymentPage } from '@/app/screens/payment/PaymentPage';
 
 const PAGE_BLURBS = {
-  staff:      { title: 'Staff Management', blurb: 'Add, schedule, and manage your servers, hosts, and back-of-house team.' },
-  complaints: { title: 'Complaints',       blurb: 'Guest disputes and chargebacks with full transaction context.' },
-  settings:   { title: 'Settings',         blurb: 'Account, billing, terminal pairing, integrations, and team permissions.' },
+  staff:    { title: 'Staff Management', blurb: 'Add, schedule, and manage your servers, hosts, and back-of-house team.' },
+  settings: { title: 'Settings',         blurb: 'Account, billing, terminal pairing, integrations, and team permissions.' },
 };
 
 function PagePlaceholder({ title, blurb }) {
@@ -46,18 +44,20 @@ function RestaurantAppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route path="dashboard" element={<DashboardShell />}>
-          <Route index element={<DashboardHome />} />
+        <Route element={<DashboardShell />}>
+          <Route path="dashboard" element={<DashboardHome />} />
           <Route path="menu" element={<MenuManagement />} />
           <Route path="tables" element={<TableManagement />} />
           <Route path="orders" element={<OrderManagement />} />
           <Route path="transactions" element={<Transactions />} />
+          <Route path="complaints" element={<Complaints />} />
           {Object.entries(PAGE_BLURBS).map(([path, props]) => (
             <Route key={path} path={path} element={<PagePlaceholder {...props} />} />
           ))}
         </Route>
       </Route>
 
+      <Route path="pay/:orderNum" element={<PaymentPage />} />
       <Route path="api-docs" element={<ApiDocs />} />
 
       <Route path="*" element={<Navigate to="/sign-in" replace />} />

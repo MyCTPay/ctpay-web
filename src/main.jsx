@@ -1,13 +1,13 @@
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { ToastProvider } from '@/common/toast';
 import '@/index.css';
 import App from '@/App.jsx';
 
 createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <BrowserRouter>
+  <BrowserRouter>
+    <ToastProvider>
       <App />
-    </BrowserRouter>
-  </StrictMode>,
+    </ToastProvider>
+  </BrowserRouter>,
 );

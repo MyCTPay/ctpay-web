@@ -774,6 +774,26 @@
   padding-top: 18px !important;
 }
 .cp-menu__row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* Item → Modifier-group link rows inside ItemModifiersDialog */
+.cp-modifier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  transition: border-color 140ms;
+}
+.cp-modifier-row--linked {
+  border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface));
+}
+.cp-modifier-row__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-modifier-row__name { font-weight: var(--fw-semibold); color: var(--color-text-primary); font-size: 0.875rem; }
+.cp-modifier-row__meta { font-size: 0.75rem; color: var(--color-text-secondary); }
 .cp-menu__row--off td:not(:nth-child(4)) { opacity: 0.5; }
 .cp-menu__row--off .cp-menu__item-name::after {
   content: "Unavailable";
@@ -1082,13 +1102,82 @@
 
 .cp-rest-pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); white-space: nowrap; }
 .cp-rest-pill--active    { background: rgba(74,222,128,0.14);   color: #4ade80; }
+.cp-rest-pill--inactive  { background: rgba(148,163,184,0.14);  color: #94a3b8; }
 .cp-rest-pill--pending   { background: rgba(251,191,36,0.14);   color: #fbbf24; }
 .cp-rest-pill--suspended { background: rgba(255,133,133,0.14);  color: #ff8585; }
 
-.cp-rest-plan { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--radius-pill); font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: var(--fw-semibold); white-space: nowrap; }
-.cp-rest-plan--starter    { background: rgba(148,163,184,0.14); color: var(--color-text-secondary); }
-.cp-rest-plan--growth     { background: rgba(56,189,248,0.14);  color: #7dd3fc; }
-.cp-rest-plan--enterprise { background: rgba(167,139,250,0.14); color: #c4b5fd; }
+.cp-rest-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  background: rgba(56,189,248,0.12);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+/* Branch list within restaurant dialog */
+.cp-rest-branches-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+}
+.cp-rest-branches-empty p { margin: 0; font-size: var(--fs-sm); color: var(--color-text-muted); }
+
+.cp-rest-branch-list { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.cp-rest-branch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.cp-rest-branch-row:hover { border-color: var(--color-border-strong); background: var(--color-bg-card-hover); }
+
+.cp-rest-branch-row__info { flex: 1; min-width: 0; }
+.cp-rest-branch-row__name {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-rest-branch-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: 3px;
+}
+.cp-rest-branch-row__meta span {
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 24ch;
+}
+.cp-rest-branch-row__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
 
 /* ---------- Admin login ---------- */
 .cp-admin-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--space-6); background: var(--color-bg-base); }

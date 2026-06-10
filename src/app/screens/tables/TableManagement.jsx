@@ -1,34 +1,13 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminIcon } from '@/common/icon';
 import { Field } from '@/common/field';
 import { Input } from '@/common/input';
 import { Modal } from '@/common/modal';
+import { useAPI } from '@/app/hooks/useAPI';
+import { useAuth } from '@/app/context/AuthContext';
+import { RESTAURANT_ROOT } from '@/config/api';
 
-const SEED_SECTIONS = [
-  { id: 's_main',  name: 'Main dining', order: 1 },
-  { id: 's_patio', name: 'Patio',       order: 2 },
-  { id: 's_bar',   name: 'Bar',         order: 3 },
-];
 
-const SEED_TABLES = [
-  { id: 't_1',  sectionId: 's_main',  number: '1',  name: '',           capacity: 4 },
-  { id: 't_2',  sectionId: 's_main',  number: '2',  name: '',           capacity: 4 },
-  { id: 't_3',  sectionId: 's_main',  number: '3',  name: '',           capacity: 2 },
-  { id: 't_4',  sectionId: 's_main',  number: '4',  name: 'Window',     capacity: 6 },
-  { id: 't_5',  sectionId: 's_main',  number: '5',  name: '',           capacity: 2 },
-  { id: 't_6',  sectionId: 's_main',  number: '6',  name: 'Booth',      capacity: 4 },
-  { id: 't_p1', sectionId: 's_patio', number: 'P1', name: '',           capacity: 4 },
-  { id: 't_p2', sectionId: 's_patio', number: 'P2', name: '',           capacity: 4 },
-  { id: 't_p3', sectionId: 's_patio', number: 'P3', name: 'Corner',     capacity: 6 },
-  { id: 't_b1', sectionId: 's_bar',   number: 'B1', name: 'Stool 1',    capacity: 1 },
-  { id: 't_b2', sectionId: 's_bar',   number: 'B2', name: 'Stool 2',    capacity: 1 },
-  { id: 't_b3', sectionId: 's_bar',   number: 'B3', name: 'Stool 3',    capacity: 1 },
-  { id: 't_b4', sectionId: 's_bar',   number: 'B4', name: 'Stool 4',    capacity: 1 },
-  { id: 't_pr', sectionId: null,      number: 'PR', name: 'Private room', capacity: 12 },
-  { id: 't_to', sectionId: null,      number: 'TO', name: 'Takeout',    capacity: 0 },
-];
-
-const newId = p => `${p}_${Math.random().toString(36).slice(2, 8)}`;
 const byOrder  = (a, b) => a.order - b.order || (a.name || '').localeCompare(b.name || '');
 const byNumber = (a, b) => {
   const an = parseInt(a.number, 10), bn = parseInt(b.number, 10);
@@ -41,7 +20,7 @@ function Btn({ variant = 'primary', size, disabled, onClick, children, type = 'b
   return <button type={type} className={cls} disabled={disabled} onClick={onClick} style={style}>{children}</button>;
 }
 
-function SectionDialog({ open, mode, initial, nextOrder, onClose, onSubmit }) {
+function SectionDialog({ open, mode, initial, nextOrder, onClose, onSubmit, loading }) {
   const [name, setName] = useState('');
   const [order, setOrder] = useState(1);
   const [touched, setTouched] = useState(false);
@@ -67,7 +46,7 @@ function SectionDialog({ open, mode, initial, nextOrder, onClose, onSubmit }) {
       open={open} onClose={onClose}
       title={mode === 'edit' ? 'Edit section' : 'New section'}
       subtitle={mode === 'edit' ? 'Update how this section appears.' : 'Group tables by area — patio, bar, main dining, etc.'}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={submit}>{mode === 'edit' ? 'Save changes' : 'Create section'}</Btn></>}
+      footer={<><Btn variant="ghost" onClick={onClose} disabled={loading}>Cancel</Btn><Btn variant="primary" onClick={submit} disabled={loading}>{mode === 'edit' ? (loading ? 'Saving…' : 'Save changes') : (loading ? 'Creating…' : 'Create section')}</Btn></>}
     >
       <form className="cp-stack cp-stack-5" onSubmit={submit} noValidate>
         <Field label="Section name" htmlFor="sec-name" error={nameError}>
@@ -81,7 +60,7 @@ function SectionDialog({ open, mode, initial, nextOrder, onClose, onSubmit }) {
   );
 }
 
-function TableDialog({ open, mode, initial, sections, defaultSectionId, onClose, onSubmit }) {
+function TableDialog({ open, mode, initial, sections, defaultSectionId, onClose, onSubmit, loading }) {
   const [number, setNumber] = useState('');
   const [name, setName] = useState('');
   const [capacity, setCapacity] = useState(2);
@@ -112,7 +91,7 @@ function TableDialog({ open, mode, initial, sections, defaultSectionId, onClose,
       open={open} onClose={onClose}
       title={mode === 'edit' ? 'Edit table' : 'New table'}
       subtitle={mode === 'edit' ? "Update this table's details." : 'Add a table to your floor plan.'}
-      footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={submit}>{mode === 'edit' ? 'Save changes' : 'Create table'}</Btn></>}
+      footer={<><Btn variant="ghost" onClick={onClose} disabled={loading}>Cancel</Btn><Btn variant="primary" onClick={submit} disabled={loading}>{mode === 'edit' ? (loading ? 'Saving…' : 'Save changes') : (loading ? 'Creating…' : 'Create table')}</Btn></>}
     >
       <form className="cp-stack cp-stack-5" onSubmit={submit} noValidate>
         <div className="cp-grid-2">
@@ -137,15 +116,15 @@ function TableDialog({ open, mode, initial, sections, defaultSectionId, onClose,
   );
 }
 
-function ConfirmDialog({ open, title, message, danger, confirmLabel = 'Delete', onClose, onConfirm }) {
+function ConfirmDialog({ open, title, message, danger, confirmLabel = 'Delete', onClose, onConfirm, loading }) {
   return (
     <Modal open={open} onClose={onClose} title={title}
       footer={
         <>
-          <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn variant="primary" onClick={onConfirm}
+          <Btn variant="ghost" onClick={onClose} disabled={loading}>Cancel</Btn>
+          <Btn variant="primary" onClick={onConfirm} disabled={loading}
             style={danger ? { background: 'linear-gradient(135deg,#ef4444,#dc2626)', boxShadow: '0 10px 30px rgba(239,68,68,0.3)' } : undefined}>
-            {confirmLabel}
+            {loading ? 'Deleting…' : confirmLabel}
           </Btn>
         </>
       }
@@ -190,12 +169,75 @@ function TableGrid({ tables, onEdit, onDelete, onAdd, emptyLabel }) {
 }
 
 export function TableManagement() {
-  const [sections, setSections] = useState(SEED_SECTIONS);
-  const [tables, setTables] = useState(SEED_TABLES);
+  const { user } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  const { execute: fetchSections, loading: loadingSections } = useAPI({
+    errorMessage: 'Failed to load sections.',
+  });
+  const { execute: createSection, loading: creatingSection } = useAPI({
+    successMessage: 'Section created.',
+    errorMessage:   'Failed to create section.',
+  });
+  const { execute: updateSection, loading: updatingSection } = useAPI({
+    successMessage: 'Section updated.',
+    errorMessage:   'Failed to update section.',
+  });
+  const { execute: deleteSection, loading: deletingSection } = useAPI({
+    successMessage: 'Section deleted.',
+    errorMessage:   'Failed to delete section.',
+  });
+  const { execute: createTable, loading: creatingTable } = useAPI({
+    successMessage: 'Table created.',
+    errorMessage:   'Failed to create table.',
+  });
+  const { execute: updateTable, loading: updatingTable } = useAPI({
+    successMessage: 'Table updated.',
+    errorMessage:   'Failed to update table.',
+  });
+  const { execute: deleteTable, loading: deletingTable } = useAPI({
+    successMessage: 'Table deleted.',
+    errorMessage:   'Failed to delete table.',
+  });
+
+  const [sections, setSections] = useState([]);
+  const [tables, setTables] = useState([]);
   const [collapsed, setCollapsed] = useState({});
   const [secDialog, setSecDialog] = useState({ open: false, mode: 'create', initial: null });
   const [tblDialog, setTblDialog] = useState({ open: false, mode: 'create', initial: null, defaultSectionId: null });
-  const [confirm, setConfirm] = useState({ open: false });
+  const [confirm, setConfirm] = useState({ open: false, type: null });
+
+  useEffect(() => {
+    const branchId = userRef.current?.branchId;
+    if (!branchId) return;
+
+    fetchSections(
+      `${RESTAURANT_ROOT}/branches/${branchId}/sections`,
+    ).then(({ data }) => {
+      if (!data) return;
+      const rawSections = Array.isArray(data) ? data : (data.sections ?? data.content ?? []);
+      const mappedSections = [];
+      const mappedTables   = [];
+
+      for (const s of rawSections) {
+        mappedSections.push({ id: s.id, name: s.name, order: s.displayOrder ?? s.order ?? 0 });
+        for (const t of s.tables ?? []) {
+          mappedTables.push({
+            id:        t.id,
+            sectionId: s.id,
+            number:    String(t.number ?? t.tableNumber ?? ''),
+            name:      t.name ?? '',
+            capacity:  Number(t.capacity ?? t.seatingCapacity ?? 0),
+          });
+        }
+      }
+
+      setSections(mappedSections);
+      setTables(mappedTables);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sortedSections = useMemo(() => [...sections].sort(byOrder), [sections]);
 
@@ -227,21 +269,62 @@ export function TableManagement() {
   const openNewSection  = () => setSecDialog({ open: true, mode: 'create', initial: null });
   const openEditSection = s => setSecDialog({ open: true, mode: 'edit', initial: s });
   const closeSection    = () => setSecDialog(d => ({ ...d, open: false }));
-  const saveSection = data => {
-    if (secDialog.mode === 'edit') setSections(ss => ss.map(s => s.id === data.id ? { ...s, ...data } : s));
-    else setSections(ss => [...ss, { ...data, id: newId('s') }]);
-    closeSection();
+
+  const saveSection = async data => {
+    const branchId = userRef.current?.branchId;
+    const sectionUrl = `${RESTAURANT_ROOT}/branches/${branchId}/sections`;
+
+    if (secDialog.mode === 'edit') {
+      const { error } = await updateSection(
+        `${sectionUrl}/${data.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ name: data.name, displayOrder: data.order }),
+        },
+      );
+      if (!error) {
+        setSections(ss => ss.map(s => s.id === data.id ? { ...s, name: data.name, order: data.order } : s));
+        closeSection();
+      }
+      return;
+    }
+
+    const { data: created } = await createSection(
+      sectionUrl,
+      {
+        method: 'POST',
+        body: JSON.stringify({ name: data.name, displayOrder: data.order }),
+      },
+    );
+
+    if (created) {
+      setSections(ss => [...ss, { id: created.id, name: created.name, order: created.displayOrder }]);
+      closeSection();
+    }
   };
+
   const requestDeleteSection = s => {
     const count = tableCountBySection[s.id] || 0;
     setConfirm({
-      open: true, title: `Delete "${s.name}"?`,
-      message: count > 0 ? `This section contains ${count} table${count === 1 ? '' : 's'}. They will become unsectioned (moved to "Unsectioned" at the bottom). This cannot be undone.` : 'This section will be removed. This cannot be undone.',
-      danger: true, confirmLabel: 'Delete section',
-      onConfirm: () => {
-        setTables(ts => ts.map(t => t.sectionId === s.id ? { ...t, sectionId: null } : t));
-        setSections(ss => ss.filter(x => x.id !== s.id));
-        setConfirm({ open: false });
+      open: true,
+      type: 'deleteSection',
+      title: `Delete "${s.name}"?`,
+      message: count > 0
+        ? `This section contains ${count} table${count === 1 ? '' : 's'}. They will become unsectioned. This cannot be undone.`
+        : 'This section will be removed. This cannot be undone.',
+      danger: true,
+      confirmLabel: 'Delete section',
+      onConfirm: async () => {
+        const branchId = userRef.current?.branchId;
+        const { error } = await deleteSection(
+          `${RESTAURANT_ROOT}/branches/${branchId}/sections/${s.id}`,
+          { method: 'DELETE' },
+        );
+        if (!error) {
+          setTables(ts => ts.map(t => t.sectionId === s.id ? { ...t, sectionId: null } : t));
+          setSections(ss => ss.filter(x => x.id !== s.id));
+          setConfirm({ open: false, type: null });
+        }
       },
     });
   };
@@ -249,17 +332,61 @@ export function TableManagement() {
   const openNewTable  = sectionId => setTblDialog({ open: true, mode: 'create', initial: null, defaultSectionId: sectionId });
   const openEditTable = t => setTblDialog({ open: true, mode: 'edit', initial: t });
   const closeTable    = () => setTblDialog(d => ({ ...d, open: false }));
-  const saveTable = data => {
-    if (tblDialog.mode === 'edit') setTables(ts => ts.map(t => t.id === data.id ? { ...t, ...data } : t));
-    else setTables(ts => [...ts, { ...data, id: newId('t') }]);
-    closeTable();
+
+  const saveTable = async data => {
+    const branchId  = userRef.current?.branchId;
+    const tableUrl  = `${RESTAURANT_ROOT}/branches/${branchId}/tables`;
+    const body = JSON.stringify({
+      sectionId:   data.sectionId ?? null,
+      tableNumber: data.number,
+      displayName: data.name,
+      capacity:    data.capacity,
+    });
+
+    if (tblDialog.mode === 'edit') {
+      const { error } = await updateTable(`${tableUrl}/${data.id}`, { method: 'PATCH', body });
+      if (!error) {
+        setTables(ts => ts.map(t => t.id === data.id
+          ? { ...t, sectionId: data.sectionId, number: data.number, name: data.name, capacity: data.capacity }
+          : t,
+        ));
+        closeTable();
+      }
+      return;
+    }
+
+    const { data: created } = await createTable(tableUrl, { method: 'POST', body });
+    if (created) {
+      setTables(ts => [...ts, {
+        id:        created.id,
+        sectionId: created.sectionId ?? data.sectionId ?? null,
+        number:    created.tableNumber ?? data.number,
+        name:      created.displayName ?? data.name,
+        capacity:  Number(created.capacity ?? data.capacity),
+      }]);
+      closeTable();
+    }
   };
+
   const requestDeleteTable = t => {
     setConfirm({
-      open: true, title: `Delete table ${t.number}?`,
-      message: "This table will be removed. Its permanent QR code will no longer route here. This cannot be undone.",
-      danger: true, confirmLabel: 'Delete table',
-      onConfirm: () => { setTables(ts => ts.filter(x => x.id !== t.id)); setConfirm({ open: false }); },
+      open: true,
+      type: 'deleteTable',
+      title: `Delete table ${t.number}?`,
+      message: 'This table will be removed. Its permanent QR code will no longer route here. This cannot be undone.',
+      danger: true,
+      confirmLabel: 'Delete table',
+      onConfirm: async () => {
+        const branchId = userRef.current?.branchId;
+        const { error } = await deleteTable(
+          `${RESTAURANT_ROOT}/branches/${branchId}/tables/${t.id}`,
+          { method: 'DELETE' },
+        );
+        if (!error) {
+          setTables(ts => ts.filter(x => x.id !== t.id));
+          setConfirm({ open: false, type: null });
+        }
+      },
     });
   };
 
@@ -299,7 +426,11 @@ export function TableManagement() {
         </div>
       </div>
 
-      {sortedSections.length === 0 && unsectionedTables.length === 0 ? (
+      {loadingSections ? (
+        <div className="cp-menu__empty cp-menu__empty--lg">
+          <h3>Loading sections…</h3>
+        </div>
+      ) : sortedSections.length === 0 && unsectionedTables.length === 0 ? (
         <div className="cp-menu__empty cp-menu__empty--lg">
           <h3>No tables or sections yet.</h3>
           <Btn variant="primary" onClick={openNewSection}><AdminIcon.Plus /> Create your first section</Btn>
@@ -355,9 +486,9 @@ export function TableManagement() {
         </div>
       )}
 
-      <SectionDialog open={secDialog.open} mode={secDialog.mode} initial={secDialog.initial} nextOrder={nextSecOrder} onClose={closeSection} onSubmit={saveSection} />
-      <TableDialog open={tblDialog.open} mode={tblDialog.mode} initial={tblDialog.initial} sections={sections} defaultSectionId={tblDialog.defaultSectionId} onClose={closeTable} onSubmit={saveTable} />
-      <ConfirmDialog open={confirm.open} title={confirm.title} message={confirm.message} danger={confirm.danger} confirmLabel={confirm.confirmLabel} onClose={() => setConfirm({ open: false })} onConfirm={confirm.onConfirm} />
+      <SectionDialog open={secDialog.open} mode={secDialog.mode} initial={secDialog.initial} nextOrder={nextSecOrder} onClose={closeSection} onSubmit={saveSection} loading={creatingSection || updatingSection} />
+      <TableDialog open={tblDialog.open} mode={tblDialog.mode} initial={tblDialog.initial} sections={sections} defaultSectionId={tblDialog.defaultSectionId} onClose={closeTable} onSubmit={saveTable} loading={creatingTable || updatingTable} />
+      <ConfirmDialog open={confirm.open} title={confirm.title} message={confirm.message} danger={confirm.danger} confirmLabel={confirm.confirmLabel} onClose={() => setConfirm({ open: false, type: null })} onConfirm={confirm.onConfirm} loading={(confirm.type === 'deleteSection' && deletingSection) || (confirm.type === 'deleteTable' && deletingTable)} />
     </>
   );
 }
