@@ -1,0 +1,120 @@
+.bob-checkout {
+  position: relative;
+  min-height: 100svh;
+  padding-top: clamp(100px, 12vw, 140px);
+  padding-bottom: var(--space-9);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.bob-checkout__bg-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 50% at 30% 20%, rgba(27, 110, 243, 0.2), transparent 60%);
+  z-index: -1;
+}
+
+.bob-checkout__inner {
+  max-width: 600px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.bob-checkout__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  animation: fadeUp 600ms var(--ease-out) both;
+}
+
+.bob-checkout__eyebrow {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-widest);
+  color: var(--color-primary-300);
+}
+
+.bob-checkout__title {
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-bold);
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.03em;
+}
+
+.bob-checkout__sub {
+  font-size: var(--fs-base);
+  color: var(--color-text-muted);
+}
+
+/* Frame wraps the embed + overlay so the overlay can sit directly on top. */
+.bob-checkout__frame {
+  position: relative;
+  width: 100%;
+  min-height: 520px;
+  border-radius: var(--radius-lg);
+  animation: fadeUp 500ms var(--ease-out) both;
+}
+
+.bob-checkout__status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+}
+
+.bob-checkout__status--error {
+  color: var(--color-text-secondary);
+}
+
+.bob-checkout__error-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+}
+
+.bob-checkout__spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--color-border-strong);
+  border-top-color: var(--color-primary-400);
+  animation: bob-spin 800ms linear infinite;
+}
+
+@keyframes bob-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Hosted gateway iframe container. BOB renders its own (light) UI inside, so we
+   give it a white surface and rounded corners to blend with the card aesthetic.
+   Must stay visible/laid-out at all times so MPGS can size its iframe. */
+.bob-checkout__embed {
+  background: #fff;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md, 0 4px 24px rgba(0, 0, 0, 0.18));
+  width: 100%;
+  min-height: 520px;
+}
+
+/* MPGS injects a wrapper + iframe — give them explicit dimensions. */
+.bob-checkout__embed > div,
+.bob-checkout__embed iframe {
+  width: 100% !important;
+  min-height: 520px !important;
+  border: 0;
+  display: block;
+}

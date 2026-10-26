@@ -222,7 +222,7 @@ function ItemConfigDialog({ open, item, groups, onClose, onAdd }) {
 }
 
 /* ---- New / edit order ---- */
-export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
+export function NewOrderDialog({ open, order = null, tables = [], sections = [], onClose, onSaved }) {
   const { user } = useAuth();
   const restaurantId = user?.restaurantId ?? null;
   const branchId     = user?.branchId ?? null;
@@ -239,6 +239,7 @@ export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
   const saving = creating || updating;
 
   const [loading, setLoading]     = useState(false);
+  const [tableId, setTableId]     = useState('');
   const [categories, setCategories] = useState([]);
   const [items, setItems]         = useState([]);
   const [groupsById, setGroupsById] = useState({});
@@ -260,11 +261,13 @@ export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
   useEffect(() => {
     if (!open) {
       setCategories([]); setItems([]); setGroupsById({});
-      setSearch(''); setLines([]); setConfig({ open: false, item: null, groups: [] });
+      setSearch(''); setLines([]); setTableId('');
+      setConfig({ open: false, item: null, groups: [] });
       return;
     }
-    // Prefill the order lines when editing an existing order.
+    // Prefill fields when editing an existing order.
     setLines(order ? (order.items ?? []).map(orderItemToLine) : []);
+    setTableId(order?.tableId ? String(order.tableId) : '');
     if (!restaurantId) return;
     let cancelled = false;
     setLoading(true);
@@ -357,13 +360,13 @@ export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
   }));
 
   const submit = async () => {
-    if (lines.length === 0 || !restaurantId) return;
+    if (lines.length === 0 || !restaurantId || !tableId) return;
+    const tid = tableId;
 
     if (isEdit) {
-      // PATCH only the items — status/payment are handled elsewhere.
       const { data, error } = await updateOrder(`${ORDER_ROOT}/orders/${order.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ items: buildItems() }),
+        body: JSON.stringify({ tableId: tid, items: buildItems() }),
       });
       if (!error) { onSaved?.(data); onClose?.(); }
       return;
@@ -371,10 +374,30 @@ export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
 
     const { data, error } = await createOrder(`${ORDER_ROOT}/orders`, {
       method: 'POST',
-      body: JSON.stringify({ restaurantId, branchId, items: buildItems() }),
+      body: JSON.stringify({ restaurantId, branchId, tableId: tid, items: buildItems() }),
     });
     if (!error) { onSaved?.(data); onClose?.(); }
   };
+
+  // Build grouped table options for the select (sorted sections, then unsectioned).
+  const sortedSections = useMemo(
+    () => [...sections].sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name)),
+    [sections],
+  );
+  const tablesBySection = useMemo(() => {
+    const m = { __none: [] };
+    for (const s of sections) m[s.id] = [];
+    for (const t of tables) {
+      const k = t.sectionId || '__none';
+      (m[k] = m[k] || []).push(t);
+    }
+    const byNum = (a, b) => {
+      const an = parseInt(a.number, 10), bn = parseInt(b.number, 10);
+      return (!isNaN(an) && !isNaN(bn)) ? (an - bn) : String(a.number).localeCompare(String(b.number));
+    };
+    for (const k of Object.keys(m)) m[k].sort(byNum);
+    return m;
+  }, [tables, sections]);
 
   return (
     <Modal
@@ -385,6 +408,42 @@ export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
       subtitle={isEdit ? 'Add or remove items and modifiers, then save.' : 'Add items from the menu, customise modifiers, then send.'}
     >
       <div className="cp-oedit">
+        {/* Table selector */}
+        {tables.length > 0 && (
+          <div className="cp-oedit__topbar">
+            <div>
+              <label className="cp-oedit__field-label" htmlFor="no-table">Table</label>
+              <select
+                id="no-table"
+                className="cp-input cp-select"
+                value={tableId}
+                onChange={e => setTableId(e.target.value)}
+              >
+                <option value="" disabled>Select a table</option>
+                {sortedSections.map(s => (
+                  <optgroup key={s.id} label={s.name}>
+                    {(tablesBySection[s.id] ?? []).map(t => (
+                      <option key={t.id} value={String(t.id)}>
+                        {t.number}{t.name ? ` — ${t.name}` : ''}
+                        {t.capacity ? ` (${t.capacity})` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                {(tablesBySection.__none ?? []).length > 0 && (
+                  <optgroup label="Unsectioned">
+                    {tablesBySection.__none.map(t => (
+                      <option key={t.id} value={String(t.id)}>
+                        {t.number}{t.name ? ` — ${t.name}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+          </div>
+        )}
+
         <div className="cp-oedit__panes">
           {/* LEFT: order items */}
           <section className="cp-oedit__pane">
@@ -496,7 +555,7 @@ export function NewOrderDialog({ open, order = null, onClose, onSaved }) {
           </div>
           <div className="cp-oedit__actions">
             <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-            <Btn variant="primary" onClick={submit} disabled={lines.length === 0 || saving}>
+            <Btn variant="primary" onClick={submit} disabled={lines.length === 0 || !tableId || saving}>
               {isEdit ? (saving ? 'Saving…' : 'Save changes') : (saving ? 'Creating…' : 'Create order')}
             </Btn>
           </div>

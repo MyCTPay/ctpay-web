@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => {
   const RESTAURANT_TARGET = env.PROXY_RESTAURANT_TARGET || 'http://127.0.0.1:8082';
   const MENU_TARGET       = env.PROXY_MENU_TARGET       || 'http://127.0.0.1:8083';
   const ORDER_TARGET      = env.PROXY_ORDER_TARGET      || 'http://127.0.0.1:8085';
+  const PAYMENT_TARGET    = env.PROXY_PAYMENT_TARGET    || 'http://127.0.0.1:8086';
+  const COMPLAINT_TARGET  = env.PROXY_COMPLAINT_TARGET  || 'http://127.0.0.1:8089';
 
   return {
     plugins: [react()],
@@ -76,9 +78,29 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
         },
 
-        // Order service (8085)
+        // Order service (8085) — specific sub-paths must come before the generic rule.
+        '^/api/v1/orders/[^/]+/payments': {
+          target: PAYMENT_TARGET,
+          changeOrigin: true,
+        },
         '/api/v1/orders': {
           target: ORDER_TARGET,
+          changeOrigin: true,
+        },
+
+        // Complaint service (8089)
+        '/api/v1/complaints': {
+          target: COMPLAINT_TARGET,
+          changeOrigin: true,
+        },
+
+        // Payment service (8086) — BOB checkout sessions + payment capture
+        '/api/v1/sessions': {
+          target: PAYMENT_TARGET,
+          changeOrigin: true,
+        },
+        '/api/v1/payments': {
+          target: PAYMENT_TARGET,
           changeOrigin: true,
         },
       },

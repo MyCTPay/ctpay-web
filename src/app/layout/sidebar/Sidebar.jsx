@@ -15,8 +15,6 @@ const NAV_ITEMS = [
 
 export function Sidebar({ onLogout, user }) {
   const navigate = useNavigate();
-  const initials = (user?.displayName || user?.username || '?')
-    .split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase();
 
   return (
     <aside className="cp-sidebar">
@@ -53,16 +51,6 @@ export function Sidebar({ onLogout, user }) {
       </nav>
 
       <div className="cp-sidebar__footer">
-        <div className="cp-sidebar__user">
-          <div className="cp-sidebar__avatar">{initials}</div>
-          <div className="cp-sidebar__user-meta">
-            <div className="cp-sidebar__user-name">{user?.displayName || user?.username}</div>
-            <div className="cp-sidebar__user-sub">
-              {user?.role === 'staff' ? user?.restaurant : 'Restaurant admin'}
-            </div>
-          </div>
-        </div>
-
         <button type="button" className="cp-sidebar__logout" onClick={onLogout}>
           <AdminIcon.Logout />
           <span>Sign out</span>

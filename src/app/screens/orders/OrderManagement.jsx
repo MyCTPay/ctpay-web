@@ -4,7 +4,7 @@ import { AdminIcon } from '@/common/icon';
 import { Modal } from '@/common/modal';
 import { useAuth } from '@/app/context/AuthContext';
 import { useAPI } from '@/app/hooks/useAPI';
-import { ORDER_ROOT } from '@/config/api';
+import { ORDER_ROOT, RESTAURANT_ROOT } from '@/config/api';
 import { NewOrderDialog } from './NewOrderDialog';
 
 const Icon = AdminIcon;
@@ -79,7 +79,9 @@ const mapOrder = (o) => {
     status:        o.status ?? o.orderStatus ?? 'PENDING',
     paymentStatus: o.paymentStatus ?? o.payment_status ?? null,
     orderType:     o.orderType ?? null,
+    tableId:       o.tableId ?? o.table_id ?? null,
     createdAt:     o.createdAt ?? o.created_at ?? o.openedAt ?? o.placedAt ?? null,
+    updatedAt:     o.updatedAt ?? o.updated_at ?? null,
     items,
     total:         Number(o.totalAmount ?? o.total ?? o.grandTotal ?? computed) || computed,
   };
@@ -125,7 +127,7 @@ const isPending  = (status) => String(status).toLowerCase() === 'pending';
 
 /* ---- QR code modal ---- */
 function QrModal({ order, open, onClose }) {
-  const url = order ? `${window.location.origin}/pay/${order.number}` : '';
+  const url = order?.tableId ? `${window.location.origin}/pay/table/${order.tableId}` : '';
   const [copied, setCopied] = useState(false);
 
   const copyUrl = () => {
@@ -169,22 +171,23 @@ function QrModal({ order, open, onClose }) {
 }
 
 /* ---- Order details + actions ---- */
-function OrderDetails({ order, open, busy, onClose, onQr, onEdit, onStatusChange }) {
+function OrderDetails({ order, open, busy, table, onClose, onQr, onEdit, onStatusChange }) {
   if (!order) return null;
   const meta = statusMeta(order.status);
   const terminal = isTerminal(order.status);
+  const tableLabel = table ? `Table ${table.number}${table.name ? ` — ${table.name}` : ''}` : null;
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="lg"
-      title={`Order #${order.number}`}
+      title={`Order #${order.number}${tableLabel ? ` · ${tableLabel}` : ''}`}
       subtitle={`${order.createdAt ? `Opened ${fmtTime(order.createdAt)} · ` : ''}${orderItemCount(order)} item${orderItemCount(order) === 1 ? '' : 's'}`}
       footer={
         <>
           <Btn variant="ghost" onClick={onClose}>Close</Btn>
-          {!terminal && <Btn variant="secondary" onClick={() => onEdit(order)} disabled={busy}><Icon.Edit /> Edit items</Btn>}
-          <Btn variant="secondary" onClick={onQr}><Icon.QrCode /> Payment QR</Btn>
+          {!terminal && <Btn variant="secondary" onClick={() => onEdit(order)} disabled={busy}><Icon.Edit /> Edit</Btn>}
+          {order.tableId && <Btn variant="secondary" onClick={onQr}><Icon.QrCode /> Payment QR</Btn>}
         </>
       }
     >
@@ -253,7 +256,7 @@ function OrderDetails({ order, open, busy, onClose, onQr, onEdit, onStatusChange
 }
 
 /* ---- Order card ---- */
-function OrderCard({ order, onClick, onQr }) {
+function OrderCard({ order, table, onClick, onQr }) {
   const meta = statusMeta(order.status);
   const visible = order.items.slice(0, 3);
   const moreCount = order.items.length - visible.length;
@@ -270,12 +273,20 @@ function OrderCard({ order, onClick, onQr }) {
     >
       <div className="cp-ordercard__top">
         <div className="cp-ordercard__table">
-          <span className="cp-ordercard__tablenum">#{order.number}</span>
+          {table ? (
+            <>
+              <span className="cp-ordercard__tablenum">{table.number}</span>
+              {table.name && <span className="cp-ordercard__tablename">{table.name}</span>}
+            </>
+          ) : (
+            <span className="cp-ordercard__tablenum">#{order.number}</span>
+          )}
         </div>
         <span className={`cp-tx__pill cp-tx__pill--${meta.pill}`}>{meta.label}</span>
       </div>
       <div className="cp-ordercard__meta">
-        {order.createdAt && <><span>{fmtTime(order.createdAt)}</span><span className="cp-ordercard__meta-sep">·</span><span>{fmtElapsed(order.createdAt)} open</span></>}
+        <span>#{order.number}</span>
+        {order.createdAt && <><span className="cp-ordercard__meta-sep">·</span><span>{fmtTime(order.createdAt)}</span>{!isTerminal(order.status) && !['paid', 'refunded'].includes(String(order.paymentStatus).toLowerCase()) && <><span className="cp-ordercard__meta-sep">·</span><span>{fmtElapsed(order.createdAt)} open</span></>}</>}
       </div>
       {order.items.length === 0 ? (
         <div className="cp-ordercard__empty">No items on this order.</div>
@@ -294,15 +305,17 @@ function OrderCard({ order, onClick, onQr }) {
       <div className="cp-ordercard__foot">
         <span className="cp-ordercard__count">{count} item{count === 1 ? '' : 's'}</span>
         <span className="cp-ordercard__total">{usd(order.total)}</span>
-        <button
-          type="button"
-          onClick={e => { e.stopPropagation(); onQr(); }}
-          aria-label="Show payment QR code"
-          title="Payment QR code"
-          style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)', cursor: 'pointer', fontSize: 'var(--fs-xs)', transition: 'var(--transition-fast)' }}
-        >
-          <Icon.QrCode /> QR
-        </button>
+        {order.tableId && (
+          <button
+            type="button"
+            onClick={e => { e.stopPropagation(); onQr(); }}
+            aria-label="Show payment QR code"
+            title="Payment QR code"
+            style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '3px 8px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)', cursor: 'pointer', fontSize: 'var(--fs-xs)', transition: 'var(--transition-fast)' }}
+          >
+            <Icon.QrCode /> QR
+          </button>
+        )}
       </div>
     </div>
   );
@@ -332,9 +345,12 @@ export function OrderManagement() {
   const branchId     = user?.branchId ?? null;
 
   const { execute: fetchOrders, loading } = useAPI({ errorMessage: 'Failed to load orders.' });
+  const { execute: fetchSections }        = useAPI({ showErrorToast: false });
   const { execute: patchOrder, loading: patching } = useAPI({ successMessage: 'Order updated.', errorMessage: 'Failed to update order.' });
 
-  const [orders, setOrders] = useState([]);
+  const [orders,   setOrders]   = useState([]);
+  const [sections, setSections] = useState([]);
+  const [tables,   setTables]   = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [statusFilter, setStatusFilter] = useState(''); // '' = all
   const [editor, setEditor] = useState({ open: false, order: null });
@@ -350,14 +366,42 @@ export function OrderManagement() {
     setLoaded(true);
   }, [restaurantId, branchId, statusFilter, fetchOrders]);
 
+  // Fetch sections → extract flat tables list once on mount.
+  useEffect(() => {
+    if (!branchId) return;
+    fetchSections(`${RESTAURANT_ROOT}/branches/${branchId}/sections`).then(({ data }) => {
+      if (!data) return;
+      const rawSections = Array.isArray(data) ? data : (data.sections ?? data.content ?? []);
+      const mappedSections = [];
+      const mappedTables   = [];
+      for (const s of rawSections) {
+        mappedSections.push({ id: s.id, name: s.name, order: s.displayOrder ?? s.order ?? 0 });
+        for (const t of s.tables ?? []) {
+          mappedTables.push({
+            id: t.id, sectionId: s.id,
+            number: String(t.number ?? t.tableNumber ?? ''),
+            name:   t.name ?? '',
+            capacity: Number(t.capacity ?? t.seatingCapacity ?? 0),
+          });
+        }
+      }
+      setSections(mappedSections);
+      setTables(mappedTables);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchId]);
+
   useEffect(() => { loadOrders(); }, [loadOrders]);
+
+  const tablesById = useMemo(() => Object.fromEntries(tables.map(t => [t.id, t])), [tables]);
 
   const sortedOrders = useMemo(() => {
     // Active orders first (pending/accepted/…), terminal ones (completed/cancelled) last.
+    // Within each group, most recently updated first.
     const rank = (s) => (isTerminal(s) ? 1 : 0);
     return [...orders].sort((a, b) =>
       (rank(a.status) - rank(b.status)) ||
-      String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+      String(b.updatedAt ?? b.createdAt ?? '').localeCompare(String(a.updatedAt ?? a.createdAt ?? '')));
   }, [orders]);
 
   const totalOpen     = orders.length;
@@ -468,7 +512,7 @@ export function OrderManagement() {
       ) : (
         <div className="cp-orders-grid">
           {sortedOrders.map(o => (
-            <OrderCard key={o.id} order={o} onClick={() => setDetails(o)} onQr={() => setQrOrder(o)} />
+            <OrderCard key={o.id} order={o} table={tablesById[o.tableId] ?? null} onClick={() => setDetails(o)} onQr={() => setQrOrder(o)} />
           ))}
         </div>
       )}
@@ -476,6 +520,8 @@ export function OrderManagement() {
       <NewOrderDialog
         open={editor.open}
         order={editor.order}
+        tables={tables}
+        sections={sections}
         onClose={closeEditor}
         onSaved={(data) => {
           if (editor.order) {
@@ -493,6 +539,7 @@ export function OrderManagement() {
         order={details}
         open={!!details}
         busy={patching}
+        table={details ? (tablesById[details.tableId] ?? null) : null}
         onClose={() => setDetails(null)}
         onEdit={openEdit}
         onStatusChange={changeStatus}

@@ -1,13 +1,13 @@
 import { Button, Card, Container, Icon } from '@/common';
-import { order, session } from '@/app/data/content';
 import './Landing.css';
 
-function subtotal(items) {
-  return items.reduce((sum, i) => sum + i.price * i.qty, 0);
-}
+const fmt = (currency, n) =>
+  Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
 
-export function Landing({ onNext }) {
-  const total = subtotal(order.items);
+export function Landing({ order, onNext }) {
+  const total = order?.total ?? order?.items?.reduce((s, i) => s + i.price * i.qty, 0) ?? 0;
+  const currency = order?.currency ?? 'USD';
+  const items = order?.items ?? [];
 
   return (
     <section className="landing">
@@ -23,25 +23,27 @@ export function Landing({ onNext }) {
           </span>
 
           <div className="landing__restaurant">
-            <h1 className="landing__name">{session.restaurant}</h1>
-            <p className="landing__table">Table {session.table}</p>
+            <h1 className="landing__name">Your Order</h1>
+            {order?.tableId != null && (
+              <p className="landing__table">Table {order.tableId}</p>
+            )}
           </div>
 
           <Card className="landing__summary">
             <div className="landing__summary-row">
               <span className="landing__summary-label">
-                {order.items.length} items
+                {items.length} item{items.length !== 1 ? 's' : ''}
               </span>
               <span className="landing__summary-total">
-                {session.currency}{total.toFixed(2)}
+                {fmt(currency, total)}
               </span>
             </div>
 
             <ul className="landing__items-preview">
-              {order.items.map((item) => (
+              {items.map((item) => (
                 <li key={item.id} className="landing__item-preview">
                   <span>{item.qty}× {item.name}</span>
-                  <span>{session.currency}{(item.price * item.qty).toFixed(2)}</span>
+                  <span>{fmt(currency, item.price * item.qty)}</span>
                 </li>
               ))}
             </ul>

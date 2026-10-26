@@ -98,6 +98,62 @@
   box-shadow: 0 0 0 1px var(--color-primary-400);
 }
 
+.payment-method__option-btn--disabled,
+.payment-method__option-btn--disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  background: var(--color-surface-glass);
+  border-color: var(--color-border-strong);
+}
+
+.payment-method__coming-soon {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-text-muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+}
+
+/* Secure-checkout note (shown when card is selected) */
+.payment-method__secure-note {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-4) var(--space-5);
+  animation: fadeUp 400ms var(--ease-out) both;
+}
+
+.payment-method__secure-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: rgba(27, 110, 243, 0.15);
+  color: var(--color-primary-300);
+}
+
+.payment-method__secure-title {
+  margin: 0 0 4px;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text-primary);
+}
+
+.payment-method__secure-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
 /* Card form */
 .payment-method__card-form {
   padding: var(--space-5);

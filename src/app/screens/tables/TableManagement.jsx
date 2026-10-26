@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { AdminIcon } from '@/common/icon';
 import { Field } from '@/common/field';
 import { Input } from '@/common/input';
@@ -134,7 +135,49 @@ function ConfirmDialog({ open, title, message, danger, confirmLabel = 'Delete', 
   );
 }
 
-function TableGrid({ tables, onEdit, onDelete, onAdd, emptyLabel }) {
+/* ---- Table QR modal ---- */
+function TableQrModal({ table, open, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const url = table ? `${window.location.origin}/pay/table/${table.id}` : '';
+
+  const copyUrl = () => {
+    navigator.clipboard.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  if (!table) return null;
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Table QR — Table ${table.number}${table.name ? ` · ${table.name}` : ''}`}
+      subtitle="Customers scan this to view their order and pay"
+      footer={
+        <>
+          <Btn variant="ghost" onClick={onClose}>Close</Btn>
+          <Btn variant="secondary" onClick={copyUrl}>
+            {copied ? <><AdminIcon.Check /> Copied!</> : <><AdminIcon.QrCode /> Copy link</>}
+          </Btn>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-5)', padding: 'var(--space-3) 0' }}>
+        <div style={{ background: '#fff', padding: 16, borderRadius: 'var(--radius-md)' }}>
+          <QRCodeSVG value={url} size={220} />
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <code style={{ fontSize: 'var(--fs-xs)', color: 'var(--color-text-secondary)', wordBreak: 'break-all', fontFamily: 'var(--font-mono)' }}>
+            {url}
+          </code>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function TableGrid({ tables, onEdit, onDelete, onQr, onAdd, emptyLabel }) {
   if (!tables.length) {
     return (
       <div className="cp-menu__empty cp-menu__empty--lg">
@@ -152,7 +195,7 @@ function TableGrid({ tables, onEdit, onDelete, onAdd, emptyLabel }) {
               <div className="cp-tablecard__num">{t.number}</div>
               {t.name && <div className="cp-tablecard__name">{t.name}</div>}
             </div>
-            <span className="cp-tablecard__qr" title="Permanent QR code"><AdminIcon.QrCode /></span>
+            <button type="button" className="cp-tablecard__qr" title="Show QR code" onClick={() => onQr(t)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex' }}><AdminIcon.QrCode /></button>
           </div>
           <div className="cp-tablecard__meta">
             <AdminIcon.Users />
@@ -204,6 +247,7 @@ export function TableManagement() {
   const [sections, setSections] = useState([]);
   const [tables, setTables] = useState([]);
   const [collapsed, setCollapsed] = useState({});
+  const [qrTable, setQrTable] = useState(null);
   const [secDialog, setSecDialog] = useState({ open: false, mode: 'create', initial: null });
   const [tblDialog, setTblDialog] = useState({ open: false, mode: 'create', initial: null, defaultSectionId: null });
   const [confirm, setConfirm] = useState({ open: false, type: null });
@@ -456,7 +500,7 @@ export function TableManagement() {
                 </header>
                 {!isCollapsed && (
                   <div className="cp-catcard__body">
-                    <TableGrid tables={list} onEdit={openEditTable} onDelete={requestDeleteTable} onAdd={() => openNewTable(s.id)} emptyLabel={`No tables in ${s.name} yet.`} />
+                    <TableGrid tables={list} onEdit={openEditTable} onDelete={requestDeleteTable} onQr={setQrTable} onAdd={() => openNewTable(s.id)} emptyLabel={`No tables in ${s.name} yet.`} />
                   </div>
                 )}
               </section>
@@ -478,7 +522,7 @@ export function TableManagement() {
               </header>
               {!collapsed.__none && (
                 <div className="cp-catcard__body">
-                  <TableGrid tables={unsectionedTables} onEdit={openEditTable} onDelete={requestDeleteTable} onAdd={() => openNewTable(null)} emptyLabel="No unsectioned tables." />
+                  <TableGrid tables={unsectionedTables} onEdit={openEditTable} onDelete={requestDeleteTable} onQr={setQrTable} onAdd={() => openNewTable(null)} emptyLabel="No unsectioned tables." />
                 </div>
               )}
             </section>
@@ -486,6 +530,7 @@ export function TableManagement() {
         </div>
       )}
 
+      <TableQrModal table={qrTable} open={!!qrTable} onClose={() => setQrTable(null)} />
       <SectionDialog open={secDialog.open} mode={secDialog.mode} initial={secDialog.initial} nextOrder={nextSecOrder} onClose={closeSection} onSubmit={saveSection} loading={creatingSection || updatingSection} />
       <TableDialog open={tblDialog.open} mode={tblDialog.mode} initial={tblDialog.initial} sections={sections} defaultSectionId={tblDialog.defaultSectionId} onClose={closeTable} onSubmit={saveTable} loading={creatingTable || updatingTable} />
       <ConfirmDialog open={confirm.open} title={confirm.title} message={confirm.message} danger={confirm.danger} confirmLabel={confirm.confirmLabel} onClose={() => setConfirm({ open: false, type: null })} onConfirm={confirm.onConfirm} loading={(confirm.type === 'deleteSection' && deletingSection) || (confirm.type === 'deleteTable' && deletingTable)} />

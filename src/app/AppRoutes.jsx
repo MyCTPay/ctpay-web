@@ -57,7 +57,7 @@ function RestaurantAppRoutes() {
         </Route>
       </Route>
 
-      <Route path="pay/:orderNum" element={<PaymentPage />} />
+      <Route path="pay/table/:tableId" element={<PaymentPage />} />
       <Route path="api-docs" element={<ApiDocs />} />
 
       <Route path="*" element={<Navigate to="/sign-in" replace />} />

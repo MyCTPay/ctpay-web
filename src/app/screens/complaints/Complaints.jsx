@@ -1,8 +1,11 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { AdminIcon } from '@/common/icon';
 import { Modal } from '@/common/modal';
 import { Field } from '@/common/field';
 import { Input } from '@/common/input';
+import { useAuth } from '@/app/context/AuthContext';
+import { useAPI } from '@/app/hooks/useAPI';
+import { ORDER_ROOT, COMPLAINT_ROOT } from '@/config/api';
 
 const Icon = AdminIcon;
 
@@ -25,86 +28,59 @@ const COMPLAINT_TYPES = [
 
 const CHARGE_TYPES = new Set(['Incorrect charge']);
 
-const STATUS_META = {
-  Requested: { label: 'Requested', pill: 'pending'  },
-  Denied:    { label: 'Denied',    pill: 'refund'   },
-  Resolved:  { label: 'Resolved',  pill: 'ok'       },
+const TYPE_TO_ENUM = {
+  'Incorrect charge': 'INCORRECT_CHARGE',
+  'Food quality':     'FOOD_QUALITY',
+  'Service issue':    'SERVICE_ISSUE',
+  'Order error':      'ORDER_ERROR',
+  'Other':            'OTHER',
 };
 
-/* ---- Seed data ---- */
-const SEED = [
-  {
-    id: 'CP-0006',
-    type: 'Incorrect charge',
-    status: 'Requested',
-    createdAt: '2026-05-03T14:22:00',
-    amount: 45.50,
-    requester: 'John Smith',
-    description: 'Charged twice for the same item on order #1018.',
-  },
-  {
-    id: 'CP-0005',
-    type: 'Food quality',
-    status: 'Resolved',
-    createdAt: '2026-05-03T12:15:00',
-    amount: null,
-    requester: 'Maria Garcia',
-    description: 'Branzino was overcooked and had to be returned to kitchen.',
-  },
-  {
-    id: 'CP-0004',
-    type: 'Service issue',
-    status: 'Denied',
-    createdAt: '2026-05-02T20:45:00',
-    amount: null,
-    requester: 'David Lee',
-    description: 'Server was dismissive when asked about allergens.',
-  },
-  {
-    id: 'CP-0003',
-    type: 'Order error',
-    status: 'Requested',
-    createdAt: '2026-05-02T19:30:00',
-    amount: null,
-    requester: 'Sarah Johnson',
-    description: 'Wrong dish brought to table — ordered cacio e pepe but received ravioli.',
-  },
-  {
-    id: 'CP-0002',
-    type: 'Incorrect charge',
-    status: 'Resolved',
-    createdAt: '2026-05-01T21:10:00',
-    amount: 96.00,
-    requester: 'Mike Brown',
-    description: 'Bistecca was removed from the order but still appeared on the bill.',
-  },
-  {
-    id: 'CP-0001',
-    type: 'Other',
-    status: 'Requested',
-    createdAt: '2026-05-01T18:55:00',
-    amount: null,
-    requester: 'Emma Wilson',
-    description: 'Unpleasant dining experience due to an excessively noisy adjacent table.',
-  },
-];
+const ENUM_TO_TYPE = Object.fromEntries(Object.entries(TYPE_TO_ENUM).map(([k, v]) => [v, k]));
+
+const STATUS_META = {
+  'Open':        { label: 'Open',        pill: 'pending' },
+  'In progress': { label: 'In progress', pill: 'pending' },
+  'Resolved':    { label: 'Resolved',    pill: 'ok'      },
+  'Closed':      { label: 'Closed',      pill: 'ok'      },
+};
 
 /* ---- Helpers ---- */
 const usd = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const fmtDate = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const fmtTime = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-const newId = complaints => `CP-${String(complaints.length + 1).padStart(4, '0')}`;
+
+const normalizeStatus = s => {
+  const map = { OPEN: 'Open', IN_PROGRESS: 'In progress', RESOLVED: 'Resolved', CLOSED: 'Closed' };
+  return map[String(s ?? '')] ?? 'Open';
+};
+
+const mapComplaint = raw => ({
+  id:          String(raw.id),
+  orderNumber: raw.orderNumber != null ? String(raw.orderNumber) : null,
+  type:        ENUM_TO_TYPE[raw.complaintType] ?? 'Other',
+  orderId:     raw.orderId ?? null,
+  paymentId:   raw.paymentId ?? null,
+  status:      normalizeStatus(raw.status),
+  createdAt:   raw.createdAt ?? raw.created_at ?? new Date().toISOString(),
+  updatedAt:   raw.updatedAt ?? raw.updated_at ?? null,
+  amount:      raw.disputedAmount != null ? Number(raw.disputedAmount) : null,
+  subject:     raw.subject ?? '',
+  description: raw.description ?? '',
+});
 
 /* ---- Detail modal ---- */
-function ComplaintDetail({ complaint: c, open, onClose, onStatusChange }) {
+function ComplaintDetail({ complaint: c, open, onClose, onEdit, onStatusChange }) {
   if (!c) return null;
-  const meta = STATUS_META[c.status];
+  const meta = STATUS_META[c.status] ?? STATUS_META['Open'];
   const isCharge = CHARGE_TYPES.has(c.type);
+  const isActionable = c.status === 'Open' || c.status === 'In progress';
 
   return (
     <Modal
       open={open}
       onClose={onClose}
+      size="lg"
       title={`Complaint ${c.id}`}
       subtitle={
         <span>
@@ -115,13 +91,16 @@ function ComplaintDetail({ complaint: c, open, onClose, onStatusChange }) {
       }
       footer={
         <>
-          <Btn variant="ghost" onClick={onClose}>Close</Btn>
-          {c.status === 'Requested' && (
+          <div style={{ display: 'flex', gap: 'var(--space-3)', marginRight: 'auto' }}>
+            <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+            <Btn variant="ghost" onClick={() => { onEdit(c); onClose(); }}>Edit</Btn>
+          </div>
+          {isActionable && (
             <>
-              <Btn variant="ghost" style={{ color: '#ff8585' }} onClick={() => { onStatusChange(c.id, 'Denied'); onClose(); }}>
-                Deny
+              <Btn variant="ghost" style={{ color: '#ff8585' }} onClick={() => { onStatusChange(c, 'CLOSED'); onClose(); }}>
+                Mark as closed
               </Btn>
-              <Btn variant="primary" onClick={() => { onStatusChange(c.id, 'Resolved'); onClose(); }}>
+              <Btn variant="primary" onClick={() => { onStatusChange(c, 'RESOLVED'); onClose(); }}>
                 <Icon.Check /> Mark resolved
               </Btn>
             </>
@@ -136,8 +115,8 @@ function ComplaintDetail({ complaint: c, open, onClose, onStatusChange }) {
             <div className="cp-inv__meta-item-value">{c.type}</div>
           </div>
           <div className="cp-cmp-detail-cell">
-            <div className="cp-inv__meta-item-label">Requester</div>
-            <div className="cp-inv__meta-item-value">{c.requester}</div>
+            <div className="cp-inv__meta-item-label">Subject</div>
+            <div className="cp-inv__meta-item-value">{c.subject}</div>
           </div>
           <div className="cp-cmp-detail-cell">
             <div className="cp-inv__meta-item-label">Date filed</div>
@@ -172,9 +151,14 @@ function ComplaintDetail({ complaint: c, open, onClose, onStatusChange }) {
 }
 
 /* ---- Create dialog ---- */
-function CreateComplaintDialog({ open, nextId, onClose, onSubmit }) {
+function CreateComplaintDialog({ open, onClose, onSubmit, orders = [], ordersLoading = false }) {
+  const { execute: fetchPayments, loading: paymentsLoading } = useAPI({ showErrorToast: false });
+
   const [type, setType] = useState(COMPLAINT_TYPES[0]);
-  const [requester, setRequester] = useState('');
+  const [orderId, setOrderId] = useState('');
+  const [payments, setPayments] = useState([]);
+  const [paymentId, setPaymentId] = useState('');
+  const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [touched, setTouched] = useState(false);
@@ -182,29 +166,46 @@ function CreateComplaintDialog({ open, nextId, onClose, onSubmit }) {
   useEffect(() => {
     if (!open) return;
     setType(COMPLAINT_TYPES[0]);
-    setRequester('');
+    setOrderId('');
+    setPayments([]);
+    setPaymentId('');
+    setSubject('');
     setDescription('');
     setAmount('');
     setTouched(false);
   }, [open]);
 
+  useEffect(() => {
+    if (!orderId) { setPayments([]); setPaymentId(''); return; }
+    fetchPayments(`${ORDER_ROOT}/orders/${orderId}/payments?method=CARD`).then(({ data }) => {
+      if (!data) return;
+      const list = Array.isArray(data) ? data : (data.content ?? data.data ?? []);
+      setPayments(list);
+      if (list.length === 1) setPaymentId(String(list[0].id));
+      else setPaymentId('');
+    });
+  }, [orderId]);
+
   const isCharge = CHARGE_TYPES.has(type);
-  const requesterError = touched && !requester.trim() ? 'Requester name is required' : '';
-  const amountError = touched && isCharge && amount && isNaN(Number(amount)) ? 'Enter a valid amount' : '';
+  const orderIdError   = touched && !orderId ? 'Order is required' : '';
+  const paymentIdError = touched && orderId && !paymentsLoading && payments.length > 0 && !paymentId
+    ? 'Payment is required'
+    : '';
+  const subjectError = touched && !subject.trim() ? 'Subject is required' : '';
+  const amountError  = touched && isCharge && amount && isNaN(Number(amount)) ? 'Enter a valid amount' : '';
 
   const submit = e => {
     e.preventDefault();
     setTouched(true);
-    if (!requester.trim()) return;
+    if (!orderId || !paymentId || !subject.trim()) return;
     if (isCharge && amount && isNaN(Number(amount))) return;
     onSubmit({
-      id: nextId,
-      type,
-      status: 'Requested',
-      createdAt: new Date().toISOString(),
-      amount: isCharge && amount ? Number(amount) : null,
-      requester: requester.trim(),
-      description: description.trim(),
+      complaintType:   TYPE_TO_ENUM[type],
+      orderId:         Number(orderId),
+      paymentId:       Number(paymentId),
+      disputedAmount:  isCharge && amount ? Number(amount) : null,
+      subject:         subject.trim(),
+      description:     description.trim(),
     });
   };
 
@@ -235,15 +236,56 @@ function CreateComplaintDialog({ open, nextId, onClose, onSubmit }) {
           </select>
         </Field>
 
-        <Field label="Requester" htmlFor="cmp-requester" error={requesterError}>
+        <Field label="Order" htmlFor="cmp-order" error={orderIdError}>
+          <select
+            id="cmp-order"
+            className="cp-input"
+            value={orderId}
+            onChange={e => setOrderId(e.target.value)}
+            disabled={ordersLoading}
+          >
+            <option value="">{ordersLoading ? 'Loading orders…' : 'Select an order'}</option>
+            {orders.map(o => (
+              <option key={o.id} value={o.id}>
+                {o.number ? `#${o.number}` : o.id}
+                {o.total != null ? ` — ${usd(o.total)}` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {orderId && (
+          <Field label="Payment" htmlFor="cmp-payment" error={paymentIdError}>
+            <select
+              id="cmp-payment"
+              className="cp-input"
+              value={paymentId}
+              onChange={e => setPaymentId(e.target.value)}
+              disabled={paymentsLoading || payments.length === 1}
+            >
+              {paymentsLoading && <option value="">Loading payments…</option>}
+              {!paymentsLoading && payments.length === 0 && <option value="">No payments found</option>}
+              {!paymentsLoading && payments.length > 1 && <option value="">Select a payment</option>}
+              {payments.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.amount != null ? usd(Number(p.amount)) : `Payment ${p.id}`}
+                  {p.status        ? ` · ${p.status}`        : ''}
+                  {p.paymentMethod ? ` · ${p.paymentMethod}` : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        <Field label="Subject" htmlFor="cmp-subject" error={subjectError}>
           <Input
-            id="cmp-requester"
-            value={requester}
-            onChange={e => setRequester(e.target.value)}
+            id="cmp-subject"
+            value={subject}
+            onChange={e => setSubject(e.target.value)}
             onBlur={() => setTouched(true)}
-            placeholder="e.g. John Smith"
+            placeholder="Brief summary of the issue"
             autoFocus
-            error={requesterError}
+            error={subjectError}
           />
         </Field>
 
@@ -278,56 +320,250 @@ function CreateComplaintDialog({ open, nextId, onClose, onSubmit }) {
   );
 }
 
+/* ---- Edit dialog ---- */
+function EditComplaintDialog({ open, complaint, onClose, onSubmit, orders = [], ordersLoading = false }) {
+  const [type, setType] = useState(COMPLAINT_TYPES[0]);
+  const [orderId, setOrderId] = useState('');
+  const [subject, setSubject] = useState('');
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('');
+  const [touched, setTouched] = useState(false);
+
+  useEffect(() => {
+    if (!open || !complaint) return;
+    setType(complaint.type ?? COMPLAINT_TYPES[0]);
+    setOrderId(complaint.orderId != null ? String(complaint.orderId) : '');
+    setSubject(complaint.subject ?? '');
+    setDescription(complaint.description ?? '');
+    setAmount(complaint.amount != null ? String(complaint.amount) : '');
+    setTouched(false);
+  }, [open, complaint]);
+
+  const isCharge = CHARGE_TYPES.has(type);
+  const subjectError = touched && !subject.trim() ? 'Subject is required' : '';
+  const amountError  = touched && isCharge && amount && isNaN(Number(amount)) ? 'Enter a valid amount' : '';
+
+  const submit = e => {
+    e.preventDefault();
+    setTouched(true);
+    if (!subject.trim()) return;
+    if (isCharge && amount && isNaN(Number(amount))) return;
+    onSubmit({
+      complaintType:  TYPE_TO_ENUM[type],
+      orderId:        orderId ? Number(orderId) : null,
+      disputedAmount: isCharge && amount ? Number(amount) : null,
+      subject:        subject.trim(),
+      description:    description.trim(),
+    });
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={complaint ? `Edit complaint ${complaint.id}` : 'Edit complaint'}
+      subtitle="Update the complaint details"
+      footer={
+        <>
+          <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
+          <Btn variant="primary" onClick={submit}>Save changes</Btn>
+        </>
+      }
+    >
+      <form className="cp-stack cp-stack-5" onSubmit={submit} noValidate>
+        <Field label="Complaint type" htmlFor="edit-cmp-type">
+          <select
+            id="edit-cmp-type"
+            className="cp-input"
+            value={type}
+            onChange={e => setType(e.target.value)}
+          >
+            {COMPLAINT_TYPES.map(t => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Order (optional)" htmlFor="edit-cmp-order">
+          <select
+            id="edit-cmp-order"
+            className="cp-input"
+            value={orderId}
+            onChange={e => setOrderId(e.target.value)}
+            disabled={ordersLoading}
+          >
+            <option value="">{ordersLoading ? 'Loading orders…' : 'No order selected'}</option>
+            {orders.map(o => (
+              <option key={o.id} value={o.id}>
+                {o.number ? `#${o.number}` : o.id}
+                {o.total != null ? ` — ${usd(o.total)}` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Subject" htmlFor="edit-cmp-subject" error={subjectError}>
+          <Input
+            id="edit-cmp-subject"
+            value={subject}
+            onChange={e => setSubject(e.target.value)}
+            onBlur={() => setTouched(true)}
+            placeholder="Brief summary of the issue"
+            error={subjectError}
+          />
+        </Field>
+
+        {isCharge && (
+          <Field label="Disputed amount (optional)" htmlFor="edit-cmp-amount" error={amountError} hint="Leave blank if unknown">
+            <Input
+              id="edit-cmp-amount"
+              type="number"
+              min="0"
+              step="0.01"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              placeholder="0.00"
+              error={amountError}
+            />
+          </Field>
+        )}
+
+        <Field label="Description (optional)" htmlFor="edit-cmp-desc">
+          <textarea
+            id="edit-cmp-desc"
+            className="cp-input"
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+            placeholder="Describe the issue…"
+            rows={3}
+            style={{ resize: 'vertical' }}
+          />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
 /* ---- Page ---- */
 export function Complaints() {
-  const [complaints, setComplaints] = useState(SEED);
+  const { user } = useAuth();
+  const branchId = user?.branchId ?? null;
+
+  const { execute: fetchComplaints, loading: complaintsLoading } = useAPI({ errorMessage: 'Failed to load complaints.' });
+  const { execute: createComplaint } = useAPI({ successMessage: 'Complaint submitted.',  errorMessage: 'Failed to submit complaint.'  });
+  const { execute: updateComplaint } = useAPI({ successMessage: 'Complaint updated.',    errorMessage: 'Failed to update complaint.'   });
+  const { execute: updateStatus    } = useAPI({ successMessage: 'Status updated.',       errorMessage: 'Failed to update status.'      });
+  const { execute: fetchOrders, loading: ordersLoading } = useAPI({ showErrorToast: false });
+
+  const [orders, setOrders] = useState([]);
+  const [complaints, setComplaints] = useState([]);
   const [filter, setFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [active, setActive] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+
+  const loadComplaints = useCallback(async () => {
+    if (branchId == null) return;
+    const { data } = await fetchComplaints(`${COMPLAINT_ROOT}/complaints?branchId=${branchId}`);
+    if (!data) return;
+    const list = Array.isArray(data) ? data : (data.content ?? data.data ?? []);
+    setComplaints(list.map(mapComplaint));
+  }, [branchId, fetchComplaints]);
+
+  useEffect(() => { loadComplaints(); }, [loadComplaints]);
+
+  const editOpen = editTarget !== null;
+
+  useEffect(() => {
+    if ((!createOpen && !editOpen) || branchId == null) return;
+    const params = new URLSearchParams();
+    if (user?.restaurantId != null) params.set('restaurantId', user.restaurantId);
+    params.set('branchId', branchId);
+    params.set('paymentStatus', 'PAID');
+    fetchOrders(`${ORDER_ROOT}/orders?${params.toString()}`).then(({ data }) => {
+      if (!data) return;
+      const list = Array.isArray(data) ? data : (data.content ?? data.data ?? []);
+      setOrders(list.map(o => ({
+        id:     o.id ?? o.orderId,
+        number: String(o.orderNumber ?? o.orderNum ?? o.number ?? o.id ?? ''),
+        total:  Number(o.totalAmount ?? o.total ?? o.grandTotal ?? 0) || 0,
+      })));
+    });
+  }, [createOpen, editOpen]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return complaints.filter(c => {
-      if (filter !== 'All' && c.status !== filter) return false;
-      if (q) {
-        const hay = [c.id, c.type, c.requester, c.description || ''].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    return complaints
+      .filter(c => {
+        if (filter !== 'All' && c.status !== filter) return false;
+        if (q) {
+          const hay = [c.id, c.type, c.subject, c.description || ''].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        String(b.updatedAt ?? b.createdAt ?? '').localeCompare(String(a.updatedAt ?? a.createdAt ?? ''))
+      );
   }, [complaints, filter, search]);
 
   const stats = useMemo(() => {
-    let requested = 0, resolved = 0, denied = 0, disputedTotal = 0;
+    let open = 0, inProgress = 0, resolved = 0, closed = 0, disputedTotal = 0;
     for (const c of complaints) {
-      if (c.status === 'Requested') requested++;
+      if (c.status === 'Open') open++;
+      else if (c.status === 'In progress') inProgress++;
       else if (c.status === 'Resolved') resolved++;
-      else if (c.status === 'Denied') denied++;
+      else if (c.status === 'Closed') closed++;
       if (c.amount != null) disputedTotal += c.amount;
     }
-    return { requested, resolved, denied, disputedTotal };
+    return { open, inProgress, resolved, closed, disputedTotal };
   }, [complaints]);
 
   const activeComplaint = active ? complaints.find(c => c.id === active) ?? null : null;
 
-  const handleStatusChange = (id, newStatus) => {
-    setComplaints(cs => cs.map(c => c.id === id ? { ...c, status: newStatus } : c));
+  const handleStatusChange = async (complaint, newStatus) => {
+    const { data } = await updateStatus(`${COMPLAINT_ROOT}/complaints/${complaint.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: newStatus }),
+    });
+    if (data) {
+      setComplaints(cs => cs.map(c => c.id === complaint.id ? mapComplaint(data) : c));
+    } else {
+      setComplaints(cs => cs.map(c => c.id === complaint.id ? { ...c, status: normalizeStatus(newStatus) } : c));
+    }
   };
 
-  const handleCreate = data => {
-    setComplaints(cs => [data, ...cs]);
+  const handleEdit = async formData => {
+    const { data } = await updateComplaint(`${COMPLAINT_ROOT}/complaints/${editTarget.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...formData, branchId }),
+    });
+    if (data) {
+      setComplaints(cs => cs.map(c => c.id === editTarget.id ? mapComplaint(data) : c));
+    }
+    setEditTarget(null);
+  };
+
+  const handleCreate = async formData => {
+    const { data } = await createComplaint(`${COMPLAINT_ROOT}/complaints`, {
+      method: 'POST',
+      body: JSON.stringify({ ...formData, branchId }),
+    });
+    if (data) {
+      setComplaints(cs => [mapComplaint(data), ...cs]);
+    }
     setCreateOpen(false);
   };
 
-  const FILTERS = ['All', 'Requested', 'Denied', 'Resolved'];
+  const FILTERS = ['All', 'Open', 'In progress', 'Resolved', 'Closed'];
 
   return (
     <>
       <header className="cp-page-header">
         <div>
           <h1 className="cp-dash__title">Complaints</h1>
-          <div className="cp-dash__sub">{complaints.length} total · {stats.requested} open</div>
+          <div className="cp-dash__sub">{complaints.length} total · {stats.open} open</div>
         </div>
         <div className="cp-menu__items-actions">
           <Btn variant="primary" onClick={() => setCreateOpen(true)}>
@@ -339,8 +575,13 @@ export function Complaints() {
       <section className="cp-orders-quick">
         <div className="cp-orders-quick__item">
           <div className="cp-orders-quick__label">Open</div>
-          <div className="cp-orders-quick__value">{stats.requested}</div>
+          <div className="cp-orders-quick__value">{stats.open}</div>
           <div className="cp-orders-quick__sub">awaiting review</div>
+        </div>
+        <div className="cp-orders-quick__item">
+          <div className="cp-orders-quick__label">In progress</div>
+          <div className="cp-orders-quick__value">{stats.inProgress}</div>
+          <div className="cp-orders-quick__sub">being handled</div>
         </div>
         <div className="cp-orders-quick__item">
           <div className="cp-orders-quick__label">Resolved</div>
@@ -348,8 +589,8 @@ export function Complaints() {
           <div className="cp-orders-quick__sub">closed successfully</div>
         </div>
         <div className="cp-orders-quick__item">
-          <div className="cp-orders-quick__label">Denied</div>
-          <div className="cp-orders-quick__value">{stats.denied}</div>
+          <div className="cp-orders-quick__label">Closed</div>
+          <div className="cp-orders-quick__value">{stats.closed}</div>
           <div className="cp-orders-quick__sub">not actioned</div>
         </div>
         <div className="cp-orders-quick__item">
@@ -381,7 +622,7 @@ export function Complaints() {
             <Icon.Search />
             <input
               type="search"
-              placeholder="Search id, type, requester…"
+              placeholder="Search id, type, subject…"
               value={search}
               onChange={e => setSearch(e.target.value)}
               aria-label="Search complaints"
@@ -390,7 +631,11 @@ export function Complaints() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {complaintsLoading ? (
+        <div className="cp-menu__empty cp-menu__empty--lg">
+          <h3>Loading complaints…</h3>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="cp-menu__empty cp-menu__empty--lg">
           <h3>No complaints match this filter.</h3>
         </div>
@@ -399,9 +644,9 @@ export function Complaints() {
           <thead>
             <tr>
               <th style={{ width: 160 }}>Date filed</th>
-              <th style={{ width: 120 }}>ID</th>
+              <th style={{ width: 120 }}>Order #</th>
               <th style={{ width: 180 }}>Type</th>
-              <th>Requester</th>
+              <th>Subject</th>
               <th style={{ textAlign: 'right', width: 130 }}>Amount</th>
               <th style={{ width: 130 }}>Status</th>
               <th style={{ width: 32 }} aria-label="Open" />
@@ -409,7 +654,7 @@ export function Complaints() {
           </thead>
           <tbody>
             {filtered.map(c => {
-              const meta = STATUS_META[c.status] || STATUS_META.Requested;
+              const meta = STATUS_META[c.status] || STATUS_META['Open'];
               return (
                 <tr
                   key={c.id}
@@ -422,13 +667,13 @@ export function Complaints() {
                     <div className="cp-txn-table__date-sub">{fmtTime(c.createdAt)}</div>
                   </td>
                   <td>
-                    <div className="cp-txn-table__id">{c.id}</div>
+                    <div className="cp-txn-table__id">{c.orderNumber ?? '—'}</div>
                   </td>
                   <td>
                     <div className="cp-txn-table__desc">{c.type}</div>
                   </td>
                   <td>
-                    <div className="cp-txn-table__desc">{c.requester}</div>
+                    <div className="cp-txn-table__desc">{c.subject}</div>
                     {c.description && (
                       <div className="cp-txn-table__desc-sub" style={{ fontStyle: 'italic' }}>
                         {c.description.length > 60 ? `${c.description.slice(0, 60)}…` : c.description}
@@ -457,14 +702,25 @@ export function Complaints() {
         complaint={activeComplaint}
         open={!!activeComplaint}
         onClose={() => setActive(null)}
+        onEdit={c => setEditTarget(c)}
         onStatusChange={handleStatusChange}
       />
 
       <CreateComplaintDialog
         open={createOpen}
-        nextId={newId(complaints)}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreate}
+        orders={orders}
+        ordersLoading={ordersLoading}
+      />
+
+      <EditComplaintDialog
+        open={editOpen}
+        complaint={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSubmit={handleEdit}
+        orders={orders}
+        ordersLoading={ordersLoading}
       />
     </>
   );

@@ -1,14 +1,25 @@
 import { useState } from 'react';
 import { Button, Card, Container, Icon } from '@/common';
-import { order, session, tipOptions } from '@/app/data/content';
 import './TipSelect.css';
 
-function subtotal(items) {
-  return items.reduce((sum, i) => sum + i.price * i.qty, 0);
-}
+const tipOptions = [
+  { label: 'No tip', value: 0 },
+  { label: '10%',    value: 10 },
+  { label: '15%',    value: 15 },
+  { label: '18%',    value: 18 },
+  { label: '20%',    value: 20 },
+];
 
-export function TipSelect({ onNext, onBack, baseAmount }) {
-  const base = baseAmount !== undefined ? baseAmount : subtotal(order.items);
+const fmt = (currency, n) =>
+  Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
+
+const currencySym = (code) =>
+  Intl.NumberFormat('en-US', { style: 'currency', currency: code ?? 'USD', minimumFractionDigits: 0 })
+    .formatToParts(0)
+    .find(p => p.type === 'currency')?.value ?? code ?? '$';
+
+export function TipSelect({ onNext, onBack, baseAmount, currency = 'USD' }) {
+  const base = baseAmount ?? 0;
   const [selectedTip, setSelectedTip] = useState(15);
   const [customTip, setCustomTip] = useState('');
 
@@ -48,7 +59,7 @@ export function TipSelect({ onNext, onBack, baseAmount }) {
                 <span className="tip-select__option-label">{opt.label}</span>
                 {opt.value > 0 && (
                   <span className="tip-select__option-amount">
-                    {session.currency}{((base * opt.value) / 100).toFixed(2)}
+                    {fmt(currency, (base * opt.value) / 100)}
                   </span>
                 )}
               </button>
@@ -65,7 +76,7 @@ export function TipSelect({ onNext, onBack, baseAmount }) {
 
           {isCustom && (
             <div className="tip-select__custom-input">
-              <span className="tip-select__custom-symbol">{session.currency}</span>
+              <span className="tip-select__custom-symbol">{currencySym(currency)}</span>
               <input
                 type="number"
                 min="0"
@@ -82,17 +93,15 @@ export function TipSelect({ onNext, onBack, baseAmount }) {
           <div className="tip-select__breakdown">
             <div className="tip-select__breakdown-row">
               <span>Subtotal</span>
-              <span>{session.currency}{base.toFixed(2)}</span>
+              <span>{fmt(currency, base)}</span>
             </div>
             <div className="tip-select__breakdown-row">
               <span>Tip{selectedTip !== 'custom' && selectedTip > 0 ? ` (${selectedTip}%)` : ''}</span>
-              <span className="tip-select__tip-value">
-                + {session.currency}{tipAmount.toFixed(2)}
-              </span>
+              <span className="tip-select__tip-value">+ {fmt(currency, tipAmount)}</span>
             </div>
             <div className="tip-select__breakdown-row tip-select__breakdown-row--total">
               <span>Total</span>
-              <span>{session.currency}{grandTotal.toFixed(2)}</span>
+              <span>{fmt(currency, grandTotal)}</span>
             </div>
           </div>
         </Card>

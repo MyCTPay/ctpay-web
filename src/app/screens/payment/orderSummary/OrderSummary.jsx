@@ -1,13 +1,11 @@
 import { Button, Card, Container, Icon } from '@/common';
-import { order, session } from '@/app/data/content';
 import './OrderSummary.css';
 
-function subtotal(items) {
-  return items.reduce((sum, i) => sum + i.price * i.qty, 0);
-}
+const fmt = (currency, n) =>
+  Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
 
-export function OrderSummary({ onNext, onBack }) {
-  const total = subtotal(order.items);
+export function OrderSummary({ order, onNext, onBack }) {
+  const total = order.items.reduce((sum, i) => sum + i.price * i.qty, 0);
 
   return (
     <section className="order-summary">
@@ -22,7 +20,7 @@ export function OrderSummary({ onNext, onBack }) {
         <header className="order-summary__header" data-reveal="in">
           <span className="order-summary__eyebrow">Your order</span>
           <h2 className="order-summary__title">Review your bill</h2>
-          <p className="order-summary__sub">{session.restaurant} · Table {session.table}</p>
+          <p className="order-summary__sub">Order #{order.number}</p>
         </header>
 
         <Card className="order-summary__card" data-reveal="in">
@@ -31,10 +29,27 @@ export function OrderSummary({ onNext, onBack }) {
               <li key={item.id} className="order-summary__item">
                 <div className="order-summary__item-info">
                   <span className="order-summary__item-qty">{item.qty}×</span>
-                  <span className="order-summary__item-name">{item.name}</span>
+                  <div className="order-summary__item-body">
+                    <span className="order-summary__item-name">{item.name}</span>
+                    {item.modifiers?.length > 0 && (
+                      <ul className="order-summary__mods">
+                        {item.modifiers.map(m => (
+                          <li key={m.id} className="order-summary__mod">
+                            {m.name}
+                            {m.price > 0 && (
+                              <span className="order-summary__mod-price">+{fmt(order.currency, m.price)}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {item.notes && (
+                      <p className="order-summary__notes">{item.notes}</p>
+                    )}
+                  </div>
                 </div>
                 <span className="order-summary__item-price">
-                  {session.currency}{(item.price * item.qty).toFixed(2)}
+                  {fmt(order.currency, item.price * item.qty)}
                 </span>
               </li>
             ))}
@@ -42,7 +57,7 @@ export function OrderSummary({ onNext, onBack }) {
 
           <div className="order-summary__subtotal">
             <span>Subtotal</span>
-            <span>{session.currency}{total.toFixed(2)}</span>
+            <span>{fmt(order.currency, total)}</span>
           </div>
         </Card>
 

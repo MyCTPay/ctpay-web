@@ -1,9 +1,16 @@
 import { Button, Container } from '@/common';
-import { session } from '@/app/data/content';
 import './Confirmation.css';
 
-export function Confirmation({ total, onReset }) {
-  const ref = `CT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+const fmt = (currency, n) =>
+  Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
+
+export function Confirmation({ total, order, reference, onReset }) {
+  const ref =
+    reference?.paymentReference ??
+    reference?.reference ??
+    reference?.transactionId ??
+    (reference?.id != null ? String(reference.id) : null) ??
+    `CT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
@@ -36,14 +43,18 @@ export function Confirmation({ total, onReset }) {
           <p className="confirmation__sub">Thank you for dining with us.</p>
 
           <div className="confirmation__receipt">
-            <div className="confirmation__receipt-row">
-              <span>Restaurant</span>
-              <span>{session.restaurant}</span>
-            </div>
-            <div className="confirmation__receipt-row">
-              <span>Table</span>
-              <span>{session.table}</span>
-            </div>
+            {order?.tableId != null && (
+              <div className="confirmation__receipt-row">
+                <span>Table</span>
+                <span>{order.tableId}</span>
+              </div>
+            )}
+            {order?.number && (
+              <div className="confirmation__receipt-row">
+                <span>Order</span>
+                <span>#{order.number}</span>
+              </div>
+            )}
             <div className="confirmation__receipt-row">
               <span>Time</span>
               <span>{now}</span>
@@ -54,7 +65,7 @@ export function Confirmation({ total, onReset }) {
             </div>
             <div className="confirmation__receipt-row confirmation__receipt-row--total">
               <span>Paid</span>
-              <span>{session.currency}{total.toFixed(2)}</span>
+              <span>{fmt(order?.currency, total)}</span>
             </div>
           </div>
 

@@ -1,11 +1,14 @@
 import { useState, useMemo } from 'react';
 import { Button, Card, Container, Icon } from '@/common';
-import { order, session } from '@/app/data/content';
 import './SplitChoice.css';
 
-function subtotal(items) {
-  return items.reduce((sum, i) => sum + i.price * i.qty, 0);
-}
+const fmt = (currency, n) =>
+  Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
+
+const currencySym = (code) =>
+  Intl.NumberFormat('en-US', { style: 'currency', currency: code ?? 'USD', minimumFractionDigits: 0 })
+    .formatToParts(0)
+    .find(p => p.type === 'currency')?.value ?? code ?? '$';
 
 const MODES = [
   {
@@ -51,18 +54,18 @@ const MODES = [
   },
 ];
 
-export function SplitChoice({ onNext, onBack }) {
+export function SplitChoice({ order, onNext, onBack }) {
   const [mode, setMode] = useState(null);
   const [headCount, setHeadCount] = useState(2);
   const [selected, setSelected] = useState(() => new Set(order.items.map(i => i.id)));
   const [customAmt, setCustomAmt] = useState('');
 
-  const base = subtotal(order.items);
+  const base = order.items.reduce((sum, i) => sum + i.price * i.qty, 0);
 
   const shareAmount = useMemo(() => {
     if (mode === 'full')   return base;
     if (mode === 'even')   return base / headCount;
-    if (mode === 'items')  return order.items.filter(i => selected.has(i.id)).reduce((s, i) => s + i.price * i.qty, 0);
+    if (mode === 'items')  return order.items.filter(i => selected.has(i.id)).reduce((s, i) => s + i.price * i.qty, 0); // eslint-disable-line
     if (mode === 'custom') return parseFloat(customAmt) || 0;
     return 0;
   }, [mode, base, headCount, selected, customAmt]);
@@ -72,6 +75,24 @@ export function SplitChoice({ onNext, onBack }) {
     (mode === 'even'   && headCount >= 2) ||
     (mode === 'items'  && selected.size > 0) ||
     (mode === 'custom' && shareAmount > 0);
+
+  const buildSelection = () => {
+    const base = { mode, amount: shareAmount };
+    if (mode === 'even') return { ...base, totalPeople: headCount };
+    if (mode === 'items') {
+      return {
+        ...base,
+        items: order.items
+          .filter(i => selected.has(i.id))
+          .map(i => ({
+            orderItemId: i.orderItemId ?? i.id,
+            quantity:    i.qty,
+            amount:      Number((i.price * i.qty).toFixed(2)),
+          })),
+      };
+    }
+    return base;
+  };
 
   const toggleItem = id => setSelected(prev => {
     const next = new Set(prev);
@@ -93,7 +114,7 @@ export function SplitChoice({ onNext, onBack }) {
           <span className="split-choice__eyebrow">How would you like to pay?</span>
           <h2 className="split-choice__title">Payment options</h2>
           <p className="split-choice__sub">
-            {session.restaurant} · Table {session.table} · {session.currency}{base.toFixed(2)} total
+            Order #{order.number} · {fmt(order.currency, base)} total
           </p>
         </header>
 
@@ -144,7 +165,7 @@ export function SplitChoice({ onNext, onBack }) {
             <div className="split-choice__breakdown">
               <div className="split-choice__breakdown-row">
                 <span>Bill total</span>
-                <span>{session.currency}{base.toFixed(2)}</span>
+                <span>{fmt(order.currency, base)}</span>
               </div>
               <div className="split-choice__breakdown-row">
                 <span>Divided by</span>
@@ -152,7 +173,7 @@ export function SplitChoice({ onNext, onBack }) {
               </div>
               <div className="split-choice__breakdown-row split-choice__breakdown-row--total">
                 <span>Your share</span>
-                <span>{session.currency}{shareAmount.toFixed(2)}</span>
+                <span>{fmt(order.currency, shareAmount)}</span>
               </div>
             </div>
           </Card>
@@ -162,7 +183,7 @@ export function SplitChoice({ onNext, onBack }) {
         {mode === 'items' && (
           <Card className="split-choice__detail">
             <ul className="split-choice__item-list" aria-label="Select items to pay for">
-              {order.items.map(item => {
+              {order.items.map(item => { // eslint-disable-line
                 const on = selected.has(item.id);
                 return (
                   <li key={item.id}>
@@ -181,7 +202,7 @@ export function SplitChoice({ onNext, onBack }) {
                       </div>
                       <span className="split-choice__item-qty">{item.qty}×</span>
                       <span className="split-choice__item-name">{item.name}</span>
-                      <span className="split-choice__item-price">{session.currency}{(item.price * item.qty).toFixed(2)}</span>
+                      <span className="split-choice__item-price">{fmt(order.currency, item.price * item.qty)}</span>
                     </button>
                   </li>
                 );
@@ -190,7 +211,7 @@ export function SplitChoice({ onNext, onBack }) {
             <div className="split-choice__breakdown">
               <div className="split-choice__breakdown-row split-choice__breakdown-row--total">
                 <span>Your total</span>
-                <span>{session.currency}{shareAmount.toFixed(2)}</span>
+                <span>{fmt(order.currency, shareAmount)}</span>
               </div>
             </div>
           </Card>
@@ -200,7 +221,7 @@ export function SplitChoice({ onNext, onBack }) {
         {mode === 'custom' && (
           <Card className="split-choice__detail">
             <div className="split-choice__custom">
-              <span className="split-choice__custom-sym">{session.currency}</span>
+              <span className="split-choice__custom-sym">{currencySym(order.currency)}</span>
               <input
                 type="number"
                 min="0.01"
@@ -213,12 +234,12 @@ export function SplitChoice({ onNext, onBack }) {
                 aria-label="Custom payment amount"
               />
             </div>
-            <div className="split-choice__breakdown">
-              <div className="split-choice__breakdown-row">
-                <span>Bill total</span>
-                <span>{session.currency}{base.toFixed(2)}</span>
-              </div>
+          <div className="split-choice__breakdown">
+            <div className="split-choice__breakdown-row">
+              <span>Bill total</span>
+              <span>{fmt(order.currency, base)}</span>
             </div>
+          </div>
           </Card>
         )}
 
@@ -228,9 +249,9 @@ export function SplitChoice({ onNext, onBack }) {
               variant="primary"
               size="lg"
               icon={<Icon name="arrow" size={18} />}
-              onClick={() => onNext(shareAmount)}
+              onClick={() => onNext(buildSelection())}
             >
-              Continue · {session.currency}{shareAmount.toFixed(2)}
+              Continue · {fmt(order.currency, shareAmount)}
             </Button>
           </div>
         )}
