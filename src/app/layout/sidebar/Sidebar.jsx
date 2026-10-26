@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Logo } from '@/common/logo';
 import { AdminIcon } from '@/common/icon';
+import { useRestaurantModules } from '@/app/hooks/useRestaurantModules';
 
 const NAV_ITEMS = [
   { path: '/dashboard',     label: 'Dashboard',        icon: 'Dashboard', end: true },
@@ -8,13 +9,15 @@ const NAV_ITEMS = [
   { path: '/menu',          label: 'Menu Management',  icon: 'Menu' },
   { path: '/tables',        label: 'Table Management', icon: 'Table' },
   { path: '/orders',        label: 'Order Management', icon: 'Order' },
-  { path: '/transactions',  label: 'Transactions',     icon: 'Transactions' },
+  { path: '/transactions',  label: 'Transactions',     icon: 'Transactions', module: 'PAYMENTS' },
   { path: '/complaints',    label: 'Complaints',       icon: 'Complaint' },
   { path: '/settings',      label: 'Settings',         icon: 'Settings' },
 ];
 
 export function Sidebar({ onLogout, user }) {
   const navigate = useNavigate();
+  const { modules } = useRestaurantModules(user?.restaurantId);
+  const items = NAV_ITEMS.filter(item => !item.module || modules.includes(item.module));
 
   return (
     <aside className="cp-sidebar">
@@ -24,7 +27,7 @@ export function Sidebar({ onLogout, user }) {
 
       <nav className="cp-sidebar__nav" aria-label="Primary">
         <ul className="cp-sidebar__list">
-          {NAV_ITEMS.map(item => {
+          {items.map(item => {
             const Ico = AdminIcon[item.icon];
             return (
               <li key={item.path}>

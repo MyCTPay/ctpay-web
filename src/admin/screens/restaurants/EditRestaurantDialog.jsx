@@ -6,6 +6,7 @@ import { Modal } from '@/common/modal';
 import { useAPI } from '@/app/hooks/useAPI';
 import { RESTAURANT_ROOT } from '@/config/api';
 import { BranchDialog } from './BranchDialog';
+import { LiteModulesPanel } from './LiteModulesPanel';
 import { RestaurantBtn as Btn } from './RestaurantBtn';
 import {
   STATUSES,
@@ -173,6 +174,9 @@ export function EditRestaurantDialog({ open, initial, existingSlugs, onClose, on
             Branches
             {branches.length > 0 && <span className="cp-rest-count">{branches.length}</span>}
           </button>
+          <button type="button" role="tab" className="cp-tabs__btn" aria-selected={activeTab === 'modules'} onClick={() => setActiveTab('modules')}>
+            Lite modules
+          </button>
         </div>
 
         {activeTab === 'details' && (
@@ -207,6 +211,8 @@ export function EditRestaurantDialog({ open, initial, existingSlugs, onClose, on
             </div>
           </form>
         )}
+
+        {activeTab === 'modules' && <LiteModulesPanel restaurantId={initial?.id} />}
 
         {activeTab === 'branches' && (
           <div className="cp-stack cp-stack-4">

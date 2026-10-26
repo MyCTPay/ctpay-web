@@ -3,6 +3,7 @@ import { AuthProvider } from '@/app/context/AuthContext';
 import { GuestRoute } from '@/app/router/GuestRoute';
 import { VerifyRoute } from '@/app/router/VerifyRoute';
 import { ProtectedRoute } from '@/app/router/ProtectedRoute';
+import { RequireModule } from '@/app/router/RequireModule';
 import { SignIn, Verify } from '@/app/screens/auth';
 import { DashboardShell, DashboardHome } from '@/app/screens/dashboard';
 import { MenuManagement } from '@/app/screens/menu';
@@ -49,7 +50,9 @@ function RestaurantAppRoutes() {
           <Route path="menu" element={<MenuManagement />} />
           <Route path="tables" element={<TableManagement />} />
           <Route path="orders" element={<OrderManagement />} />
-          <Route path="transactions" element={<Transactions />} />
+          <Route element={<RequireModule module="PAYMENTS" />}>
+            <Route path="transactions" element={<Transactions />} />
+          </Route>
           <Route path="complaints" element={<Complaints />} />
           {Object.entries(PAGE_BLURBS).map(([path, props]) => (
             <Route key={path} path={path} element={<PagePlaceholder {...props} />} />

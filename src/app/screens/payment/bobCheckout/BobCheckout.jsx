@@ -147,6 +147,8 @@ export function BobCheckout({
       amount,
       currency,
       restaurant_id: order.restaurantId ?? null,
+      restaurantId: order.restaurantId ?? null,
+      branchId: order.branchId ?? null,
       merchantName: `Order #${order.number || order.id}`,
       description: `Order #${order.number || order.id}`,
       ...checkoutUrls,

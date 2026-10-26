@@ -5,6 +5,7 @@ import { Landing } from '@/app/screens/landing';
 import { OrderSummary, TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
 import { SplitChoice } from '@/app/screens/payment/splitChoice';
 import { useAPI } from '@/app/hooks/useAPI';
+import { useRestaurantModules } from '@/app/hooks/useRestaurantModules';
 import { ORDER_ROOT, PAYMENT_ROOT } from '@/config/api';
 import {
   saveCheckoutContext,
@@ -143,6 +144,7 @@ export function PaymentPage() {
   const [checkoutKey, setCheckoutKey] = useState(0);
   const [pendingCapture, setPendingCapture] = useState(null);
   const redirectHandledRef = useRef(false);
+  const { hasPayments } = useRestaurantModules(order?.restaurantId);
 
   const restartFlow = useCallback(() => {
     clearCheckoutStorage();
@@ -317,7 +319,14 @@ export function PaymentPage() {
     <>
       <Navbar order={order} />
       {step === STEP.LANDING && <Landing order={order} onNext={() => setStep(STEP.SUMMARY)} />}
-      {step === STEP.SUMMARY && <OrderSummary order={order} onNext={() => setStep(STEP.SPLIT)} onBack={() => setStep(STEP.LANDING)} />}
+      {step === STEP.SUMMARY && (
+        <OrderSummary
+          order={order}
+          payOffline={!hasPayments}
+          onNext={() => setStep(STEP.SPLIT)}
+          onBack={() => setStep(STEP.LANDING)}
+        />
+      )}
       {step === STEP.SPLIT && (
         <SplitChoice
           order={order}

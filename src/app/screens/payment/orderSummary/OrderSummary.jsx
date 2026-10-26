@@ -4,7 +4,7 @@ import './OrderSummary.css';
 const fmt = (currency, n) =>
   Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
 
-export function OrderSummary({ order, onNext, onBack }) {
+export function OrderSummary({ order, onNext, onBack, payOffline = false }) {
   const total = order.items.reduce((sum, i) => sum + i.price * i.qty, 0);
 
   return (
@@ -62,14 +62,21 @@ export function OrderSummary({ order, onNext, onBack }) {
         </Card>
 
         <div className="order-summary__actions">
-          <Button
-            variant="primary"
-            size="lg"
-            icon={<Icon name="arrow" size={18} />}
-            onClick={onNext}
-          >
-            Choose how to pay
-          </Button>
+          {payOffline ? (
+            // Restaurant runs CTPay Lite as POS only: no online payment.
+            <p className="order-summary__offline" role="status">
+              Online payment isn&apos;t available here. Please pay your server.
+            </p>
+          ) : (
+            <Button
+              variant="primary"
+              size="lg"
+              icon={<Icon name="arrow" size={18} />}
+              onClick={onNext}
+            >
+              Choose how to pay
+            </Button>
+          )}
         </div>
       </Container>
     </section>

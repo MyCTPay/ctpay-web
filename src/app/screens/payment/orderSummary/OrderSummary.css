@@ -164,3 +164,13 @@
   width: 100%;
   justify-content: center;
 }
+
+.order-summary__offline {
+  margin: 0;
+  padding: var(--space-4);
+  text-align: center;
+  font-family: var(--font-sans);
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border, currentColor);
+  border-radius: var(--radius-md, 12px);
+}
