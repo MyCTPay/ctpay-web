@@ -29,6 +29,12 @@ const CONFIG = {
     title: 'Payment failed',
     sub: null,
   },
+  pending: {
+    glow: 'checkout-result--warn',
+    icon: 'clock',
+    title: 'Confirming your payment',
+    sub: 'We\'re waiting for your bank to confirm the payment. Please don\'t pay again.',
+  },
 };
 
 function ResultIcon({ type }) {
@@ -64,13 +70,13 @@ function ResultIcon({ type }) {
 }
 
 /**
- * @param {'success'|'cancelled'|'timeout'|'error'} variant
+ * @param {'success'|'cancelled'|'timeout'|'error'|'pending'} variant
  * @param {object}   [order]
  * @param {number}   [total]
  * @param {object}   [reference]  Payment API response / reference object
- * @param {string}   [message]    Error detail (error variant)
+ * @param {string}   [message]    Error detail (error variant); replaces the default line otherwise
  * @param {Function} [onRestart]  Back to landing (cancel / timeout / error)
- * @param {Function} [onRetry]    Retry checkout (error variant)
+ * @param {Function} [onRetry]    Retry checkout (error variant) / check again (pending variant)
  */
 export function CheckoutResult({
   variant,
@@ -88,7 +94,7 @@ export function CheckoutResult({
     reference?.transactionId ??
     (reference?.id != null ? String(reference.id) : null);
   const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const sub = variant === 'error' ? (message ?? 'Something went wrong. Please try again.') : cfg.sub;
+  const sub = variant === 'error' ? (message ?? 'Something went wrong. Please try again.') : (message ?? cfg.sub);
 
   return (
     <section className={`checkout-result ${cfg.glow}`}>
@@ -149,6 +155,12 @@ export function CheckoutResult({
           {variant === 'timeout' && onRestart && (
             <Button variant="primary" size="lg" onClick={onRestart}>
               Start again
+            </Button>
+          )}
+
+          {variant === 'pending' && onRetry && (
+            <Button variant="primary" size="lg" onClick={onRetry}>
+              Check again
             </Button>
           )}
 

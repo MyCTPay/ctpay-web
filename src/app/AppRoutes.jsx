@@ -13,6 +13,7 @@ import { Transactions } from '@/app/screens/transactions';
 import { Complaints } from '@/app/screens/complaints';
 import { ApiDocs } from '@/app/screens/apiDocs';
 import { PaymentPage } from '@/app/screens/payment/PaymentPage';
+import { PartnerPaymentPage } from '@/app/screens/partnerPay/PartnerPaymentPage';
 
 const PAGE_BLURBS = {
   staff:    { title: 'Staff Management', blurb: 'Add, schedule, and manage your servers, hosts, and back-of-house team.' },
@@ -61,6 +62,8 @@ function RestaurantAppRoutes() {
       </Route>
 
       <Route path="pay/table/:tableId" element={<PaymentPage />} />
+      {/* Bills on a partner POS (BIMPOS…): ?clientId=…&restaurantId=…&tableId=… */}
+      <Route path="pay/partner" element={<PartnerPaymentPage />} />
       <Route path="api-docs" element={<ApiDocs />} />
 
       <Route path="*" element={<Navigate to="/sign-in" replace />} />

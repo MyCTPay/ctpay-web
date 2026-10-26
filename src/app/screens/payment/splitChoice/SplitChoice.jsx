@@ -54,18 +54,27 @@ const MODES = [
   },
 ];
 
-export function SplitChoice({ order, onNext, onBack }) {
+// Items may carry their own line amount (partner bills); otherwise price × quantity.
+const lineTotal = item => item.amount ?? item.price * item.qty;
+
+/**
+ * @param {string[]} [modes]          Mode ids to offer (default: all)
+ * @param {object}   [disabledModes]  { [modeId]: reason } — shown but not selectable
+ * @param {string}   [subtitle]       Replaces "Order #…" in the header
+ */
+export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, subtitle }) {
   const [mode, setMode] = useState(null);
   const [headCount, setHeadCount] = useState(2);
   const [selected, setSelected] = useState(() => new Set(order.items.map(i => i.id)));
   const [customAmt, setCustomAmt] = useState('');
 
-  const base = order.items.reduce((sum, i) => sum + i.price * i.qty, 0);
+  const base = order.items.reduce((sum, i) => sum + lineTotal(i), 0);
+  const offered = modes ? MODES.filter(m => modes.includes(m.id)) : MODES;
 
   const shareAmount = useMemo(() => {
     if (mode === 'full')   return base;
     if (mode === 'even')   return base / headCount;
-    if (mode === 'items')  return order.items.filter(i => selected.has(i.id)).reduce((s, i) => s + i.price * i.qty, 0); // eslint-disable-line
+    if (mode === 'items')  return order.items.filter(i => selected.has(i.id)).reduce((s, i) => s + lineTotal(i), 0); // eslint-disable-line
     if (mode === 'custom') return parseFloat(customAmt) || 0;
     return 0;
   }, [mode, base, headCount, selected, customAmt]);
@@ -80,15 +89,15 @@ export function SplitChoice({ order, onNext, onBack }) {
     const base = { mode, amount: shareAmount };
     if (mode === 'even') return { ...base, totalPeople: headCount };
     if (mode === 'items') {
+      const picked = order.items.filter(i => selected.has(i.id));
       return {
         ...base,
-        items: order.items
-          .filter(i => selected.has(i.id))
-          .map(i => ({
-            orderItemId: i.orderItemId ?? i.id,
-            quantity:    i.qty,
-            amount:      Number((i.price * i.qty).toFixed(2)),
-          })),
+        itemIds: picked.map(i => i.id),
+        items: picked.map(i => ({
+          orderItemId: i.orderItemId ?? i.id,
+          quantity:    i.qty,
+          amount:      Number(lineTotal(i).toFixed(2)),
+        })),
       };
     }
     return base;
@@ -114,25 +123,29 @@ export function SplitChoice({ order, onNext, onBack }) {
           <span className="split-choice__eyebrow">How would you like to pay?</span>
           <h2 className="split-choice__title">Payment options</h2>
           <p className="split-choice__sub">
-            Order #{order.number} · {fmt(order.currency, base)} total
+            {subtitle ?? `Order #${order.number}`} · {fmt(order.currency, base)} total
           </p>
         </header>
 
         <div className="split-choice__modes" role="radiogroup" aria-label="Payment split options">
-          {MODES.map(m => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              className={`split-choice__mode${mode === m.id ? ' split-choice__mode--active' : ''}`}
-              onClick={() => setMode(m.id)}
-            >
-              <div className="split-choice__mode-icon" aria-hidden="true">{m.icon}</div>
-              <span className="split-choice__mode-title">{m.title}</span>
-              <span className="split-choice__mode-sub">{m.sub}</span>
-            </button>
-          ))}
+          {offered.map(m => {
+            const reason = disabledModes[m.id];
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={mode === m.id}
+                disabled={Boolean(reason)}
+                className={`split-choice__mode${mode === m.id ? ' split-choice__mode--active' : ''}${reason ? ' split-choice__mode--disabled' : ''}`}
+                onClick={() => setMode(m.id)}
+              >
+                <div className="split-choice__mode-icon" aria-hidden="true">{m.icon}</div>
+                <span className="split-choice__mode-title">{m.title}</span>
+                <span className="split-choice__mode-sub">{reason ?? m.sub}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Split evenly */}
@@ -202,7 +215,7 @@ export function SplitChoice({ order, onNext, onBack }) {
                       </div>
                       <span className="split-choice__item-qty">{item.qty}×</span>
                       <span className="split-choice__item-name">{item.name}</span>
-                      <span className="split-choice__item-price">{fmt(order.currency, item.price * item.qty)}</span>
+                      <span className="split-choice__item-price">{fmt(order.currency, lineTotal(item))}</span>
                     </button>
                   </li>
                 );

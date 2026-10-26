@@ -4,8 +4,11 @@ import './Landing.css';
 const fmt = (currency, n) =>
   Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
 
+// Items may carry their own line amount (partner bills); otherwise price × quantity.
+const lineTotal = item => item.amount ?? item.price * item.qty;
+
 export function Landing({ order, onNext }) {
-  const total = order?.total ?? order?.items?.reduce((s, i) => s + i.price * i.qty, 0) ?? 0;
+  const total = order?.total ?? order?.items?.reduce((s, i) => s + lineTotal(i), 0) ?? 0;
   const currency = order?.currency ?? 'USD';
   const items = order?.items ?? [];
 
@@ -43,7 +46,7 @@ export function Landing({ order, onNext }) {
               {items.map((item) => (
                 <li key={item.id} className="landing__item-preview">
                   <span>{item.qty}× {item.name}</span>
-                  <span>{fmt(currency, item.price * item.qty)}</span>
+                  <span>{fmt(currency, lineTotal(item))}</span>
                 </li>
               ))}
             </ul>

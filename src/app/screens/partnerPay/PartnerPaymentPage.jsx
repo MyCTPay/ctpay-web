@@ -1,0 +1,440 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Navbar } from '@/app/layout/navbar/Navbar';
+import { Landing } from '@/app/screens/landing';
+import { OrderSummary, TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
+import { SplitChoice } from '@/app/screens/payment/splitChoice';
+import { clearCheckoutStorage } from '@/app/screens/payment/checkoutPersistence';
+import { useToast } from '@/common';
+import {
+  readLink,
+  linkSearchParams,
+  openSession,
+  getBill,
+  startPayment,
+  completePayment,
+  cancelPayment,
+  rememberPayment,
+  rememberedPayment,
+  forgetPayment,
+} from './partnerApi';
+
+/*
+ * Pay a bill that lives on a partner POS (BIMPOS…). The partner links here with
+ * ?clientId=…&restaurantId=…&tableId=… (flow 1: from its QR ordering; flow 2: from a
+ * CTPay QR on the table). The server reads the bill from the partner, holds the items
+ * being paid, opens the bank checkout and reports the payment back to the partner.
+ */
+
+const STEP = {
+  LOADING: 0,
+  UNAVAILABLE: 1,
+  LANDING: 2,
+  SUMMARY: 3,
+  SPLIT: 4,
+  TIP: 5,
+  METHOD: 6,
+  CHECKOUT: 7,
+  CONFIRMING: 8,
+  SUCCESS: 9,
+  PENDING: 10,
+  CANCELLED: 11,
+  TIMEOUT: 12,
+  ERROR: 13,
+};
+
+// The bill changed under the diner (someone else paid, a line was added…): show it again.
+const BILL_CHANGED = new Set([
+  'LINES_TAKEN', 'ITEM_NOT_PAYABLE', 'NOTHING_TO_PAY', 'MULTI_QUANTITY_LINES', 'AMBIGUOUS_LINES', 'MODE_NOT_SUPPORTED',
+]);
+const WAITING_FOR_BANK = new Set(['CHECKOUT_PENDING', 'CAPTURING']);
+const POLL_ATTEMPTS = 5;
+const POLL_DELAY_MS = 4000;
+
+const round2 = n => Math.round(Number(n) * 100) / 100;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/* Partner bill lines in the shape the shared payment screens use. */
+function toItems(lines) {
+  return lines.map(l => ({
+    id:     l.key,
+    name:   l.name,
+    qty:    Number(l.quantity),
+    price:  Number(l.unitPrice),
+    amount: Number(l.amount),
+    notes:  l.note ?? '',
+    status: l.status,
+    modifiers: (l.modifiers ?? [])
+      .map((m, i) => ({ id: `${l.key}~${i}`, name: m.name, price: Number(m.unitPrice ?? 0) * Number(m.quantity ?? 1) }))
+      .filter(m => m.name),
+  }));
+}
+
+function CentredMessage({ tableId, children }) {
+  return (
+    <>
+      <Navbar order={tableId != null ? { tableId } : undefined} />
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', gap: 'var(--space-4)', padding: 'var(--space-8)' }}>
+        <p style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)', textAlign: 'center', maxWidth: 420 }}>
+          {children}
+        </p>
+      </div>
+    </>
+  );
+}
+
+export function PartnerPaymentPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { showToast } = useToast();
+
+  // Read once: the bank's return adds ?payment=…&checkout=…, which is removed below.
+  const [link] = useState(() => readLink(searchParams));
+  const [returned] = useState(() => ({
+    outcome: searchParams.get('checkout'),
+    paymentId: searchParams.get('payment'),
+  }));
+
+  const linkComplete = Boolean(link.clientId && link.restaurantId && link.tableId);
+
+  const [step, setStep] = useState(linkComplete ? STEP.LOADING : STEP.UNAVAILABLE);
+  const [bill, setBill] = useState(null);
+  const [problem, setProblem] = useState(linkComplete
+    ? null
+    : 'This payment link is incomplete. Please scan the QR code again or ask your server.');
+  const [selection, setSelection] = useState(null); // { mode: 'full' | 'items', amount, itemIds? }
+  const [tip, setTip] = useState(0);
+  const [payment, setPayment] = useState(null);     // the server's view of the diner's payment
+  const [checkoutKey, setCheckoutKey] = useState(0);
+
+  const tokenRef = useRef(null);
+  const paymentIdRef = useRef(null);
+  const startedRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
+
+  // Runs a call with the diner session, opening a new one once if it expired.
+  const withSession = useCallback(async (call) => {
+    if (!tokenRef.current) {
+      const { data, error } = await openSession(link);
+      if (error) return { data: null, error };
+      tokenRef.current = data.token;
+    }
+    let res = await call(tokenRef.current);
+    if (res.error?.status === 401) {
+      const { data, error } = await openSession(link, { fresh: true });
+      if (error) return { data: null, error };
+      tokenRef.current = data.token;
+      res = await call(tokenRef.current);
+    }
+    return res;
+  }, [link]);
+
+  const loadBill = useCallback(async (nextStep) => {
+    const { data, error } = await withSession(getBill);
+    if (!mountedRef.current) return null;
+    if (error) {
+      setProblem(error.message);
+      setStep(STEP.UNAVAILABLE);
+      return null;
+    }
+    setBill(data);
+    if (nextStep != null) setStep(nextStep);
+    return data;
+  }, [withSession]);
+
+  const forget = useCallback(() => {
+    forgetPayment();
+    clearCheckoutStorage();
+    paymentIdRef.current = null;
+  }, []);
+
+  const showOutcome = useCallback((p) => {
+    setPayment(p);
+    if (p.paid) {
+      forget();
+      setStep(STEP.SUCCESS);
+    } else if (WAITING_FOR_BANK.has(p.status)) {
+      setStep(STEP.PENDING);
+    } else if (p.status === 'CANCELLED') {
+      forget();
+      setStep(STEP.CANCELLED);
+    } else if (p.status === 'EXPIRED') {
+      forget();
+      setStep(STEP.TIMEOUT);
+    } else {
+      forget();
+      setProblem(p.message);
+      setStep(STEP.ERROR);
+    }
+  }, [forget]);
+
+  // Asks the server to check with the bank, a few times while the bank is still working on it.
+  const confirm = useCallback(async (paymentId) => {
+    setStep(STEP.CONFIRMING);
+    let last = null;
+    for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt++) {
+      if (attempt > 0) await sleep(POLL_DELAY_MS);
+      if (!mountedRef.current) return;
+      const { data, error } = await withSession(t => completePayment(t, paymentId));
+      if (!mountedRef.current) return;
+      if (error) {
+        if (error.status === 404) {
+          forget();
+          setProblem(error.message);
+          setStep(STEP.ERROR);
+          return;
+        }
+        // Unknown outcome: never suggest paying again, just checking again.
+        last = null;
+        setProblem("We couldn't confirm your payment yet. Please don't pay again; check again in a moment.");
+        continue;
+      }
+      last = data;
+      if (!WAITING_FOR_BANK.has(data.status)) {
+        showOutcome(data);
+        return;
+      }
+    }
+    if (last) setPayment(last);
+    setStep(STEP.PENDING);
+  }, [withSession, showOutcome, forget]);
+
+  /*
+   * A checkout the diner left without an answer from the bank (Back, reload, card error):
+   * if the bank took the money show that; if the bank has nothing, free the items.
+   * When the bank can't be asked, the items stay held until their hold runs out.
+   */
+  const settle = useCallback(async (paymentId) => {
+    const { data } = await withSession(t => completePayment(t, paymentId));
+    if (!data) return false;
+    if (!WAITING_FOR_BANK.has(data.status)) {
+      if (data.paid) {
+        showOutcome(data);
+        return true;
+      }
+      forget();
+      return false;
+    }
+    await withSession(t => cancelPayment(t, paymentId));
+    forget();
+    return false;
+  }, [withSession, showOutcome, forget]);
+
+  useEffect(() => {
+    if (startedRef.current || !linkComplete) return;
+    startedRef.current = true;
+
+    (async () => {
+      if (returned.outcome) {
+        // Back from the bank: keep the link in the URL (for a reload) but not the outcome.
+        setSearchParams(linkSearchParams(link), { replace: true });
+        const paymentId = returned.paymentId ?? rememberedPayment();
+        if (!paymentId) {
+          setProblem('We could not find your payment. If you were charged, please show this screen to your server.');
+          setStep(STEP.ERROR);
+          return;
+        }
+        paymentIdRef.current = paymentId;
+        if (returned.outcome === 'success') {
+          await confirm(paymentId);
+          return;
+        }
+        const { data } = await withSession(t => cancelPayment(t, paymentId));
+        if (data?.paid) {
+          showOutcome(data);
+          return;
+        }
+        forget();
+        setStep(returned.outcome === 'timeout' ? STEP.TIMEOUT : STEP.CANCELLED);
+        return;
+      }
+
+      const leftOver = rememberedPayment();
+      if (leftOver && await settle(leftOver)) return;
+
+      const loaded = await loadBill();
+      if (loaded) setStep(Number(loaded.totals.due) > 0 ? STEP.LANDING : STEP.SUMMARY);
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const restartFlow = useCallback(() => {
+    forget();
+    setSelection(null);
+    setTip(0);
+    setPayment(null);
+    setProblem(null);
+    setCheckoutKey(k => k + 1);
+    setStep(STEP.LOADING);
+    loadBill(STEP.SUMMARY);
+  }, [forget, loadBill]);
+
+  // BobCheckout asks for the bank session through this: the server holds the items and opens the checkout.
+  const openCheckout = useCallback(async () => {
+    const body = selection?.mode === 'items'
+      ? { mode: 'BY_ITEM', lineKeys: selection.itemIds, tipAmount: tip || null }
+      : { mode: 'FULL', lineKeys: null, tipAmount: tip || null };
+    const { data, error } = await withSession(t => startPayment(t, body));
+    if (error) {
+      if (BILL_CHANGED.has(error.code)) {
+        showToast({ message: error.message, variant: 'info', duration: 6000 });
+        setSelection(null);
+        await loadBill(STEP.SUMMARY);
+      }
+      return { data: null, error };
+    }
+    paymentIdRef.current = data.paymentId;
+    rememberPayment(data.paymentId);
+    return { data, error: null };
+  }, [selection, tip, withSession, loadBill, showToast]);
+
+  // Embedded checkout finished: the server checks with the bank (never trusts the browser).
+  const submitPayment = useCallback(async () => {
+    const res = await withSession(t => completePayment(t, paymentIdRef.current));
+    // The bank finished the checkout and only our check failed: keep checking (onSuccess
+    // without data) rather than telling the diner the payment failed.
+    if (res.error && res.error.status !== 404) return { data: null, error: null };
+    return res;
+  }, [withSession]);
+
+  const handleCheckoutBack = useCallback(async () => {
+    const paymentId = paymentIdRef.current;
+    if (paymentId && await settle(paymentId)) return;
+    setStep(STEP.METHOD);
+  }, [settle]);
+
+  const handleCheckoutError = useCallback(async (message) => {
+    const paymentId = paymentIdRef.current;
+    if (paymentId && await settle(paymentId)) return;
+    setProblem(message);
+    setStep(STEP.ERROR);
+  }, [settle]);
+
+  const handleCheckoutCancelled = useCallback(async () => {
+    const paymentId = paymentIdRef.current;
+    if (paymentId && await settle(paymentId)) return;
+    setStep(STEP.CANCELLED);
+  }, [settle]);
+
+  const allItems = useMemo(() => (bill ? toItems(bill.lines) : []), [bill]);
+  const payableItems = useMemo(() => allItems.filter(i => i.status === 'UNPAID'), [allItems]);
+  const tableId = bill?.tableRef ?? link.tableId;
+  const currency = bill?.currency ?? payment?.currency ?? 'USD';
+  const subtitle = `Table ${tableId}`;
+  const total = round2((selection?.amount ?? 0) + tip);
+
+  const fullOrder = useMemo(
+    () => ({ number: '', tableId, currency, items: allItems }),
+    [tableId, currency, allItems],
+  );
+  const payableOrder = useMemo(
+    () => ({ number: '', tableId, currency, items: payableItems, total: Number(bill?.totals?.due ?? 0) }),
+    [tableId, currency, payableItems, bill],
+  );
+
+  if (step === STEP.LOADING) {
+    return <CentredMessage tableId={tableId}>Loading your bill…</CentredMessage>;
+  }
+  if (step === STEP.UNAVAILABLE) {
+    return <CentredMessage tableId={tableId}>{problem ?? 'Online payment is not available right now. Please pay your server.'}</CentredMessage>;
+  }
+  if (step === STEP.CONFIRMING) {
+    return <CentredMessage tableId={tableId}>Confirming your payment with your bank…</CentredMessage>;
+  }
+
+  const options = bill?.payOptions;
+  const blockedMessage = options && !options.full.available && !options.byItem.available
+    ? (options.full.message ?? options.byItem.message)
+    : null;
+  const disabledModes = {
+    ...(options && !options.full.available ? { full: options.full.message } : {}),
+    ...(options && !options.byItem.available ? { items: options.byItem.message } : {}),
+  };
+
+  return (
+    <>
+      <Navbar order={{ tableId }} />
+      {step === STEP.LANDING && <Landing order={payableOrder} onNext={() => setStep(STEP.SUMMARY)} />}
+      {step === STEP.SUMMARY && bill && (
+        <OrderSummary
+          order={fullOrder}
+          totals={bill.totals}
+          subtitle={subtitle}
+          blockedMessage={blockedMessage}
+          onNext={() => setStep(STEP.SPLIT)}
+          onBack={() => setStep(STEP.LANDING)}
+        />
+      )}
+      {step === STEP.SPLIT && bill && (
+        <SplitChoice
+          order={payableOrder}
+          modes={['full', 'items']}
+          disabledModes={disabledModes}
+          subtitle={subtitle}
+          onNext={sel => {
+            setSelection(sel);
+            if (bill.tipsAllowed) {
+              setStep(STEP.TIP);
+            } else {
+              setTip(0);
+              setStep(STEP.METHOD);
+            }
+          }}
+          onBack={() => setStep(STEP.SUMMARY)}
+        />
+      )}
+      {step === STEP.TIP && (
+        <TipSelect
+          baseAmount={selection?.amount ?? 0}
+          currency={currency}
+          onNext={t => { setTip(round2(t)); setStep(STEP.METHOD); }}
+          onBack={() => setStep(STEP.SPLIT)}
+        />
+      )}
+      {step === STEP.METHOD && (
+        <PaymentMethod
+          total={total}
+          currency={currency}
+          onNext={() => setStep(STEP.CHECKOUT)}
+          onBack={() => setStep(bill?.tipsAllowed ? STEP.TIP : STEP.SPLIT)}
+        />
+      )}
+      {step === STEP.CHECKOUT && (
+        <BobCheckout
+          key={checkoutKey}
+          order={payableOrder}
+          amount={total}
+          currency={currency}
+          openSession={openCheckout}
+          submitPayment={submitPayment}
+          onSuccess={data => (data && !WAITING_FOR_BANK.has(data.status) ? showOutcome(data) : confirm(paymentIdRef.current))}
+          onCancelled={handleCheckoutCancelled}
+          onTimeout={() => setStep(STEP.TIMEOUT)}
+          onError={handleCheckoutError}
+          onBack={handleCheckoutBack}
+        />
+      )}
+      {step === STEP.SUCCESS && (
+        <CheckoutResult
+          variant="success"
+          order={{ tableId: payment?.tableRef ?? tableId, currency: payment?.currency ?? currency }}
+          total={payment?.amount ?? total}
+          reference={{ reference: payment?.reference ?? payment?.paymentId }}
+          message={payment?.message ?? undefined}
+        />
+      )}
+      {step === STEP.PENDING && (
+        <CheckoutResult
+          variant="pending"
+          message={payment?.message ?? problem ?? undefined}
+          onRetry={() => paymentIdRef.current && confirm(paymentIdRef.current)}
+        />
+      )}
+      {step === STEP.CANCELLED && <CheckoutResult variant="cancelled" onRestart={restartFlow} />}
+      {step === STEP.TIMEOUT && <CheckoutResult variant="timeout" onRestart={restartFlow} />}
+      {step === STEP.ERROR && (
+        <CheckoutResult variant="error" message={problem ?? undefined} onRestart={restartFlow} />
+      )}
+    </>
+  );
+}

@@ -109,10 +109,13 @@ function loadCheckoutScript(src) {
  * @param {Function} props.onTimeout    () => void
  * @param {Function} props.onError      (message) => void
  * @param {Function} props.onBack         () => void
+ * @param {Function} [props.openSession]  async () => { data, error } — when set, the caller's server opens
+ *                                        the checkout (and its return URLs) instead of POST /sessions here.
+ *                                        data needs the session id, orderId and gatewayJs.
  */
 export function BobCheckout({
   order, amount, currency = 'USD',
-  submitPayment, onSuccess, onCancelled, onTimeout, onError, onBack,
+  submitPayment, onSuccess, onCancelled, onTimeout, onError, onBack, openSession,
 }) {
   const { execute: createSession } = useAPI({ showErrorToast: false });
 
@@ -137,32 +140,38 @@ export function BobCheckout({
     setPhase('loading');
     setErrorMsg('');
 
-    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-    // MPGS treats gateway orderIds as permanent — never reuse one, or it rejects
-    // with "payment for that order is already processed". Always make it unique.
-    const gatewayOrderId = `R${order.id ?? 'X'}-${Date.now()}-${rand}`;
-    const checkoutUrls = buildCheckoutUrls();
+    let data, error, gatewayOrderId;
+    if (openSession) {
+      ({ data, error } = await openSession());
+      gatewayOrderId = data?.orderId ?? null;
+    } else {
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      // MPGS treats gateway orderIds as permanent — never reuse one, or it rejects
+      // with "payment for that order is already processed". Always make it unique.
+      gatewayOrderId = `R${order.id ?? 'X'}-${Date.now()}-${rand}`;
+      const checkoutUrls = buildCheckoutUrls();
 
-    const payload = {
-      amount,
-      currency,
-      restaurant_id: order.restaurantId ?? null,
-      restaurantId: order.restaurantId ?? null,
-      branchId: order.branchId ?? null,
-      merchantName: `Order #${order.number || order.id}`,
-      description: `Order #${order.number || order.id}`,
-      ...checkoutUrls,
-      orderId: gatewayOrderId,
-      metadata: {
-        ctpayOrderId: order.id ?? null,
-        tableId: order.tableId ?? null,
-      },
-    };
+      const payload = {
+        amount,
+        currency,
+        restaurant_id: order.restaurantId ?? null,
+        restaurantId: order.restaurantId ?? null,
+        branchId: order.branchId ?? null,
+        merchantName: `Order #${order.number || order.id}`,
+        description: `Order #${order.number || order.id}`,
+        ...checkoutUrls,
+        orderId: gatewayOrderId,
+        metadata: {
+          ctpayOrderId: order.id ?? null,
+          tableId: order.tableId ?? null,
+        },
+      };
 
-    const { data, error } = await createSession(`${PAYMENT_ROOT}/sessions`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+      ({ data, error } = await createSession(`${PAYMENT_ROOT}/sessions`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }));
+    }
 
     if (error || !data) {
       setPhase('error');

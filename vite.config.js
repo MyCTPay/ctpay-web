@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
   const ORDER_TARGET      = env.PROXY_ORDER_TARGET      || 'http://127.0.0.1:8085';
   const PAYMENT_TARGET    = env.PROXY_PAYMENT_TARGET    || 'http://127.0.0.1:8086';
   const COMPLAINT_TARGET  = env.PROXY_COMPLAINT_TARGET  || 'http://127.0.0.1:8089';
+  const INTEGRATION_TARGET = env.PROXY_INTEGRATION_TARGET || 'http://127.0.0.1:8090';
 
   return {
     plugins: [react()],
@@ -91,6 +92,12 @@ export default defineConfig(({ mode }) => {
         // Complaint service (8089)
         '/api/v1/complaints': {
           target: COMPLAINT_TARGET,
+          changeOrigin: true,
+        },
+
+        // Integration service (8090) — diner payments for partner POS bills (BIMPOS…)
+        '/api/v1/partner-pay': {
+          target: INTEGRATION_TARGET,
           changeOrigin: true,
         },
 
