@@ -8,6 +8,7 @@ import { clearCheckoutStorage } from '@/app/screens/payment/checkoutPersistence'
 import { useToast } from '@/common';
 import {
   readLink,
+  isLinkComplete,
   linkSearchParams,
   openSession,
   getBill,
@@ -20,10 +21,11 @@ import {
 } from './partnerApi';
 
 /*
- * Pay a bill that lives on a partner POS (BIMPOS…). The partner links here with
- * ?clientId=…&restaurantId=…&tableId=… (flow 1: from its QR ordering; flow 2: from a
- * CTPay QR on the table). The server reads the bill from the partner, holds the items
- * being paid, opens the bank checkout and reports the payment back to the partner.
+ * Pay a bill that lives on a partner POS (BIMPOS…). Diners arrive with ?code=… from a QR
+ * code CTPay printed for the table (flow 2), or with the partner's own
+ * ?clientId=…&restaurantId=…&tableId=… from its QR ordering (flow 1). The server reads the
+ * bill from the partner, holds the items being paid, opens the bank checkout and reports
+ * the payment back to the partner.
  */
 
 const STEP = {
@@ -52,6 +54,8 @@ const POLL_ATTEMPTS = 5;
 const POLL_DELAY_MS = 4000;
 
 const round2 = n => Math.round(Number(n) * 100) / 100;
+// The navbar says "Table …", so "Table 5" shows as 5 rather than "Table Table 5".
+const tableLabel = name => (name ? name.replace(/^table\s+/i, '') : null);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /* Partner bill lines in the shape the shared payment screens use. */
@@ -94,7 +98,7 @@ export function PartnerPaymentPage() {
     paymentId: searchParams.get('payment'),
   }));
 
-  const linkComplete = Boolean(link.clientId && link.restaurantId && link.tableId);
+  const linkComplete = isLinkComplete(link);
 
   const [step, setStep] = useState(linkComplete ? STEP.LOADING : STEP.UNAVAILABLE);
   const [bill, setBill] = useState(null);
@@ -105,6 +109,7 @@ export function PartnerPaymentPage() {
   const [tip, setTip] = useState(0);
   const [payment, setPayment] = useState(null);     // the server's view of the diner's payment
   const [checkoutKey, setCheckoutKey] = useState(0);
+  const [tableName, setTableName] = useState(null); // known for tables CTPay synced from the partner
 
   const tokenRef = useRef(null);
   const paymentIdRef = useRef(null);
@@ -118,12 +123,14 @@ export function PartnerPaymentPage() {
       const { data, error } = await openSession(link);
       if (error) return { data: null, error };
       tokenRef.current = data.token;
+      setTableName(data.tableName ?? null);
     }
     let res = await call(tokenRef.current);
     if (res.error?.status === 401) {
       const { data, error } = await openSession(link, { fresh: true });
       if (error) return { data: null, error };
       tokenRef.current = data.token;
+      setTableName(data.tableName ?? null);
       res = await call(tokenRef.current);
     }
     return res;
@@ -318,7 +325,7 @@ export function PartnerPaymentPage() {
 
   const allItems = useMemo(() => (bill ? toItems(bill.lines) : []), [bill]);
   const payableItems = useMemo(() => allItems.filter(i => i.status === 'UNPAID'), [allItems]);
-  const tableId = bill?.tableRef ?? link.tableId;
+  const tableId = tableLabel(tableName) ?? bill?.tableRef ?? link.tableId;
   const currency = bill?.currency ?? payment?.currency ?? 'USD';
   const subtitle = `Table ${tableId}`;
   const total = round2((selection?.amount ?? 0) + tip);
@@ -417,7 +424,7 @@ export function PartnerPaymentPage() {
       {step === STEP.SUCCESS && (
         <CheckoutResult
           variant="success"
-          order={{ tableId: payment?.tableRef ?? tableId, currency: payment?.currency ?? currency }}
+          order={{ tableId: tableLabel(tableName) ?? payment?.tableRef ?? tableId, currency: payment?.currency ?? currency }}
           total={payment?.amount ?? total}
           reference={{ reference: payment?.reference ?? payment?.paymentId }}
           message={payment?.message ?? undefined}

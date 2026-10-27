@@ -38,10 +38,14 @@ async function call(path, { method = 'GET', body, token } = {}) {
   return { data: json, error: null };
 }
 
-/** The link parameters a partner puts in the URL: clientId, restaurantId, tableId (+ ts, sig when signed). */
+/**
+ * The link parameters in the URL: the code on a table QR code CTPay printed (flow 2), or the
+ * partner's own clientId, restaurantId, tableId (+ ts, sig when signed; flow 1).
+ */
 export function readLink(searchParams) {
   const ts = searchParams.get('ts');
   return {
+    code:         searchParams.get('code'),
     clientId:     searchParams.get('clientId'),
     restaurantId: searchParams.get('restaurantId'),
     tableId:      searchParams.get('tableId'),
@@ -50,15 +54,18 @@ export function readLink(searchParams) {
   };
 }
 
+export const isLinkComplete = link => Boolean(link.code || (link.clientId && link.restaurantId && link.tableId));
+
 /** The link's own query string, without the checkout outcome the bank adds on return. */
 export function linkSearchParams(link) {
+  if (link.code) return { code: link.code };
   const params = { clientId: link.clientId, restaurantId: link.restaurantId, tableId: link.tableId };
   if (link.ts != null) params.ts = String(link.ts);
   if (link.sig) params.sig = link.sig;
   return params;
 }
 
-const linkKey = link => [link.clientId, link.restaurantId, link.tableId].join('|');
+const linkKey = link => (link.code ? `code:${link.code}` : [link.clientId, link.restaurantId, link.tableId].join('|'));
 
 function storedSession(link) {
   try {
@@ -80,13 +87,9 @@ export async function openSession(link, { fresh = false } = {}) {
   }
   const { data, error } = await call('/sessions', {
     method: 'POST',
-    body: {
-      clientId: link.clientId,
-      restaurantId: link.restaurantId,
-      tableId: link.tableId,
-      ts: link.ts,
-      sig: link.sig,
-    },
+    body: link.code
+      ? { code: link.code }
+      : { clientId: link.clientId, restaurantId: link.restaurantId, tableId: link.tableId, ts: link.ts, sig: link.sig },
   });
   if (error) return { data: null, error };
   const saved = { ...data, linkKey: linkKey(link) };
