@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Navbar } from '@/app/layout/navbar/Navbar';
 import { Landing } from '@/app/screens/landing';
 import { OrderSummary, TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
 import { SplitChoice } from '@/app/screens/payment/splitChoice';
 import { useAPI } from '@/app/hooks/useAPI';
+import { useToast } from '@/common';
 import { useRestaurantModules } from '@/app/hooks/useRestaurantModules';
 import { ORDER_ROOT, PAYMENT_ROOT } from '@/config/api';
 import {
@@ -34,11 +35,20 @@ const STEP = {
 };
 
 const PAYMENT_PROVIDER = 'BOB_GATEWAY';
+const BALANCE_REFRESH_MS = 10_000;
+
+// Split-screen modes → payment-service hold modes.
+const HOLD_MODE = { full: 'FULL', even: 'SPLIT_EQUAL', custom: 'CUSTOM_AMOUNT', items: 'BY_ITEM' };
 const PAYMENT_METHOD   = 'CARD';
 
-/* Build the right payment-service request from the split selection + tip. */
-function buildPaymentRequest(order, selection, total, paymentReference, { sessionId, bobOrderId } = {}) {
+/*
+ * Build the right payment-service request from the split selection + tip. selection.holdId is the
+ * hold taken at Continue; tipAmount lets payment-service count only the bill part against the order.
+ */
+function buildPaymentRequest(order, selection, total, tip, paymentReference, { sessionId, bobOrderId } = {}) {
   const base = {
+    holdId:           selection?.holdId ?? undefined,
+    tipAmount:        tip || undefined,
     orderId:          order.id,
     branchId:         order.branchId ?? null,
     customerId:       order.customerId ?? null,
@@ -54,7 +64,7 @@ function buildPaymentRequest(order, selection, total, paymentReference, { sessio
     case 'even':
       return { path: '/payments/split', body: { ...base, splitAmount: total, totalPeople: selection.totalPeople } };
     case 'items':
-      return { path: '/payments/byItem', body: { ...base, items: selection.items ?? [] } };
+      return { path: '/payments/by-item', body: { ...base, items: selection.items ?? [] } };
     case 'custom':
       return { path: '/payments/custom', body: { ...base, amount: total } };
     case 'full':
@@ -131,6 +141,11 @@ export function PaymentPage() {
 
   // A second useAPI instance for capturing the payment (token attached too).
   const { execute: capturePayment } = useAPI({ showErrorToast: false });
+  // What others at the table paid or are paying, and the holds taken at Continue.
+  const { execute: callHolds } = useAPI({ showErrorToast: false });
+  const { showToast } = useToast();
+  const [balance, setBalance] = useState(null);
+  const [holding, setHolding] = useState(false);
 
   const [order,   setOrder]   = useState(null);
   const [error,   setError]   = useState(null);
@@ -146,7 +161,21 @@ export function PaymentPage() {
   const redirectHandledRef = useRef(false);
   const { hasPayments } = useRestaurantModules(order?.restaurantId);
 
+  const loadBalance = useCallback(async (orderId) => {
+    if (!orderId) return null;
+    const { data } = await callHolds(`${PAYMENT_ROOT}/payments/orders/${orderId}/balance`);
+    if (data) setBalance(data);
+    return data;
+  }, [callHolds]);
+
+  // Gives the diner's held items or amount back to the table (went back, cancelled, timed out).
+  const releaseHold = useCallback((holdId) => {
+    if (!holdId) return;
+    callHolds(`${PAYMENT_ROOT}/payments/holds/${encodeURIComponent(holdId)}/release`, { method: 'POST' });
+  }, [callHolds]);
+
   const restartFlow = useCallback(() => {
+    releaseHold(selection?.holdId ?? loadCheckoutContext()?.selection?.holdId);
     clearCheckoutStorage();
     setStep(STEP.LANDING);
     setSelection(null);
@@ -155,7 +184,8 @@ export function PaymentPage() {
     setCheckoutError(null);
     setPendingCapture(null);
     setCheckoutKey(k => k + 1);
-  }, []);
+    loadBalance(order?.id);
+  }, [releaseHold, selection, loadBalance, order]);
 
   // Persist payment choices before checkout — needed when MPGS redirects the page.
   useEffect(() => {
@@ -176,11 +206,13 @@ export function PaymentPage() {
     setSearchParams({}, { replace: true });
 
     if (outcome === 'cancelled') {
+      releaseHold(loadCheckoutContext()?.selection?.holdId);
       clearCheckoutStorage();
       setStep(STEP.CANCELLED);
       return;
     }
     if (outcome === 'timeout') {
+      releaseHold(loadCheckoutContext()?.selection?.holdId);
       clearCheckoutStorage();
       setStep(STEP.TIMEOUT);
       return;
@@ -206,7 +238,7 @@ export function PaymentPage() {
       setPendingCapture(reference);
       setStep(STEP.CAPTURING);
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, releaseHold]);
 
   useEffect(() => {
     if (!tableId) {
@@ -227,7 +259,11 @@ export function PaymentPage() {
       if (data) {
         // The endpoint may return a single object or a one-element array
         const raw = Array.isArray(data) ? data[0] : data;
-        if (raw) setOrder(normaliseOrder(raw));
+        if (raw) {
+          const loaded = normaliseOrder(raw);
+          setOrder(loaded);
+          loadBalance(loaded.id);
+        }
         else setError('No pending order found for this table.');
       }
     });
@@ -253,6 +289,7 @@ export function PaymentPage() {
       order,
       selection,
       shareAmount + tip,
+      tip,
       reference,
       { sessionId, bobOrderId },
     );
@@ -265,6 +302,76 @@ export function PaymentPage() {
     if (!err && data) setPaymentResult(data);
     return { data, error: err };
   }, [order, selection, shareAmount, tip, capturePayment]);
+
+  // Bill state from payment-service, and every few seconds while the diner chooses.
+  useEffect(() => {
+    if (!order?.id || ![STEP.LANDING, STEP.SUMMARY, STEP.SPLIT].includes(step)) return undefined;
+    const id = setInterval(() => { if (!document.hidden) loadBalance(order.id); }, BALANCE_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [step, order?.id, loadBalance]);
+
+  // The order with each item's state at the table (paid, being paid by someone else, unpaid).
+  const tableOrder = useMemo(() => {
+    if (!order || !balance) return order;
+    const byId = new Map(balance.items.map(i => [String(i.orderItemId), i]));
+    return {
+      ...order,
+      items: order.items.map(i => {
+        const b = byId.get(String(i.orderItemId ?? i.id));
+        return b ? { ...i, amount: Number(b.amount), status: b.status === 'UNPAID' ? undefined : b.status } : i;
+      }),
+    };
+  }, [order, balance]);
+  const payableOrder = useMemo(
+    () => (tableOrder ? { ...tableOrder, items: tableOrder.items.filter(i => !i.status) } : tableOrder),
+    [tableOrder],
+  );
+  const lockedItems = useMemo(() => (tableOrder ? tableOrder.items.filter(i => i.status) : []), [tableOrder]);
+  const totals = balance
+    ? { total: balance.total, paid: balance.paid, pending: balance.beingPaid, due: balance.due }
+    : undefined;
+
+  // Continue on the split screen: payment-service holds the choice so nobody else at the table pays it too.
+  const holdSelection = useCallback(async (sel) => {
+    if (holding) return;
+    setHolding(true);
+    const body = {
+      orderId:       order.id,
+      mode:          HOLD_MODE[sel.mode] ?? 'FULL',
+      amount:        sel.mode === 'custom' ? Number(Number(sel.amount).toFixed(2)) : undefined,
+      totalPeople:   sel.mode === 'even' ? sel.totalPeople : undefined,
+      orderItemIds:  sel.mode === 'items' ? (sel.items ?? []).map(i => i.orderItemId) : undefined,
+      replaceHoldId: selection?.holdId ?? undefined,
+    };
+    const { data, error: err } = await callHolds(`${PAYMENT_ROOT}/payments/holds`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    setHolding(false);
+    if (err) {
+      showToast({ message: err.message ?? 'We could not hold your selection. Please try again.', variant: 'info', duration: 6000 });
+      loadBalance(order.id);
+      return;
+    }
+    const amount = Number(data.amount);
+    setSelection({
+      ...sel,
+      amount,
+      holdId: data.holdId,
+      items: sel.mode === 'items'
+        ? data.items.map(i => ({ orderItemId: i.orderItemId, quantity: i.quantity, amount: Number(i.amount) }))
+        : sel.items,
+    });
+    setShareAmount(amount);
+    setStep(STEP.TIP);
+  }, [holding, order, selection, callHolds, showToast, loadBalance]);
+
+  const releaseSelection = useCallback(() => {
+    releaseHold(selection?.holdId);
+    setSelection(null);
+    setStep(STEP.SPLIT);
+    loadBalance(order?.id);
+  }, [releaseHold, selection, loadBalance, order]);
 
   // After MPGS redirect, order + restored selection must be ready before capture.
   useEffect(() => {
@@ -318,10 +425,16 @@ export function PaymentPage() {
   return (
     <>
       <Navbar order={order} />
-      {step === STEP.LANDING && <Landing order={order} onNext={() => setStep(STEP.SUMMARY)} />}
+      {step === STEP.LANDING && <Landing order={tableOrder} onNext={() => setStep(STEP.SUMMARY)} />}
       {step === STEP.SUMMARY && (
         <OrderSummary
-          order={order}
+          order={tableOrder}
+          totals={totals}
+          blockedMessage={balance && Number(balance.due) <= 0
+            ? (Number(balance.beingPaid) > 0
+              ? 'The rest of this bill is being paid by someone else at the table right now.'
+              : 'This bill is fully paid.')
+            : null}
           payOffline={!hasPayments}
           onNext={() => setStep(STEP.SPLIT)}
           onBack={() => setStep(STEP.LANDING)}
@@ -329,8 +442,11 @@ export function PaymentPage() {
       )}
       {step === STEP.SPLIT && (
         <SplitChoice
-          order={order}
-          onNext={sel => { setSelection(sel); setShareAmount(sel.amount); setStep(STEP.TIP); }}
+          order={payableOrder}
+          lockedItems={lockedItems}
+          due={balance ? Number(balance.due) : undefined}
+          splitTotal={balance ? Number(balance.total) : undefined}
+          onNext={holdSelection}
           onBack={() => setStep(STEP.SUMMARY)}
         />
       )}
@@ -339,7 +455,7 @@ export function PaymentPage() {
           baseAmount={shareAmount}
           currency={order.currency}
           onNext={t => { setTip(t); setStep(STEP.METHOD); }}
-          onBack={() => setStep(STEP.SPLIT)}
+          onBack={releaseSelection}
         />
       )}
       {step === STEP.METHOD && (
@@ -361,8 +477,8 @@ export function PaymentPage() {
             if (data) setPaymentResult(data);
             setStep(STEP.SUCCESS);
           }}
-          onCancelled={() => setStep(STEP.CANCELLED)}
-          onTimeout={() => setStep(STEP.TIMEOUT)}
+          onCancelled={() => { releaseHold(selection?.holdId); setStep(STEP.CANCELLED); }}
+          onTimeout={() => { releaseHold(selection?.holdId); setStep(STEP.TIMEOUT); }}
           onError={(msg) => {
             setCheckoutError(msg);
             setStep(STEP.ERROR);

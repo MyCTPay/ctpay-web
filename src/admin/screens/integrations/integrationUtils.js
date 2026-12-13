@@ -69,6 +69,7 @@ export const CLIENT_STATUS_META = {
 
 // Partner payment statuses (integration-service PartnerPaymentStatus) mapped onto the existing pill colours.
 export const PAYMENT_STATUS_META = {
+  HELD:             { label: 'Items held',      cls: 'pending'   },
   CHECKOUT_PENDING: { label: 'In checkout',     cls: 'pending'   },
   CAPTURING:        { label: 'Asking bank',     cls: 'pending'   },
   CONFIRMING:       { label: 'Reporting',       cls: 'pending'   },

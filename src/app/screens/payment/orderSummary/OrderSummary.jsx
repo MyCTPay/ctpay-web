@@ -12,6 +12,7 @@ const STATUS_LABEL = {
   PAID:        'Paid',
   PROCESSING:  'Paid',
   IN_CHECKOUT: 'Being paid',
+  BEING_PAID:  'Being paid',
 };
 
 /**

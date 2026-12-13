@@ -101,7 +101,18 @@ export async function openSession(link, { fresh = false } = {}) {
 
 export const getBill = token => call('/bill', { token });
 
-/** mode: 'FULL' | 'BY_ITEM'; lineKeys only for BY_ITEM. Returns the bank checkout session. */
+/**
+ * Continue on the split screen: holds the lines so nobody else at the table can pay them.
+ * mode: 'FULL' | 'BY_ITEM'; lineKeys only for BY_ITEM; replacePaymentId frees the diner's earlier hold.
+ */
+export const holdLines = (token, { mode, lineKeys, replacePaymentId }) =>
+  call('/holds', { method: 'POST', token, body: { mode, lineKeys, replacePaymentId } });
+
+/** Opens the bank checkout for held lines plus tip. */
+export const openPaymentCheckout = (token, paymentId, tipAmount) =>
+  call(`/payments/${encodeURIComponent(paymentId)}/checkout`, { method: 'POST', token, body: { tipAmount } });
+
+/** One step (hold and checkout together); older flow. mode: 'FULL' | 'BY_ITEM'. */
 export const startPayment = (token, { mode, lineKeys, tipAmount }) =>
   call('/payments', { method: 'POST', token, body: { mode, lineKeys, tipAmount } });
 
