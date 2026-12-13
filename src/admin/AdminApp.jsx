@@ -7,6 +7,7 @@ import { AdminSidebar } from '@/admin/layout/sidebar';
 import { AdminSignIn } from '@/admin/screens/auth';
 import { RestaurantManagement } from '@/admin/screens/restaurants';
 import { ComplaintsManagement } from '@/admin/screens/complaints';
+import { IntegrationManagement } from '@/admin/screens/integrations';
 
 const PAGE_BLURBS = {
   stats: { title: 'Statistics', blurb: 'Platform-wide revenue, transaction volume, and restaurant health metrics.' },
@@ -51,6 +52,7 @@ function AdminRoutes() {
           <Route index element={<Navigate to="restaurants" replace />} />
           <Route path="restaurants" element={<RestaurantManagement />} />
           <Route path="complaints"  element={<ComplaintsManagement />} />
+          <Route path="integrations" element={<IntegrationManagement />} />
           {Object.entries(PAGE_BLURBS).map(([path, props]) => (
             <Route key={path} path={path} element={<PagePlaceholder {...props} />} />
           ))}

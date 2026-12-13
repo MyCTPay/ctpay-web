@@ -155,11 +155,19 @@ export function PartnerPaymentPage() {
     paymentIdRef.current = null;
   }, []);
 
+  // After a successful payment: what is still due on the table, read again from the partner (null until known).
+  // Errors are ignored here: a fully paid bill may come back as "no open bill", which must not hide the receipt.
+  const [remainingDue, setRemainingDue] = useState(null);
+  const refreshRemaining = useCallback(() => withSession(getBill).then(({ data }) => {
+    if (mountedRef.current) setRemainingDue(data ? Number(data.totals?.due ?? 0) : 0);
+  }), [withSession]);
+
   const showOutcome = useCallback((p) => {
     setPayment(p);
     if (p.paid) {
       forget();
       setStep(STEP.SUCCESS);
+      refreshRemaining();
     } else if (WAITING_FOR_BANK.has(p.status)) {
       setStep(STEP.PENDING);
     } else if (p.status === 'CANCELLED') {
@@ -173,7 +181,7 @@ export function PartnerPaymentPage() {
       setProblem(p.message);
       setStep(STEP.ERROR);
     }
-  }, [forget]);
+  }, [forget, refreshRemaining]);
 
   // Asks the server to check with the bank, a few times while the bank is still working on it.
   const confirm = useCallback(async (paymentId) => {
@@ -266,6 +274,7 @@ export function PartnerPaymentPage() {
   }, []);
 
   const restartFlow = useCallback(() => {
+    setRemainingDue(null);
     forget();
     setSelection(null);
     setTip(0);
@@ -361,7 +370,10 @@ export function PartnerPaymentPage() {
   return (
     <>
       <Navbar order={{ tableId }} />
-      {step === STEP.LANDING && <Landing order={payableOrder} onNext={() => setStep(STEP.SUMMARY)} />}
+      {step === STEP.LANDING && bill && (
+        // Every item, paid ones marked, with the bill total and what is left (the server's own figures).
+        <Landing order={fullOrder} totals={bill.totals} onNext={() => setStep(STEP.SUMMARY)} />
+      )}
       {step === STEP.SUMMARY && bill && (
         <OrderSummary
           order={fullOrder}
@@ -428,6 +440,8 @@ export function PartnerPaymentPage() {
           total={payment?.amount ?? total}
           reference={{ reference: payment?.reference ?? payment?.paymentId }}
           message={payment?.message ?? undefined}
+          remainingDue={remainingDue}
+          onBackToBill={restartFlow}
         />
       )}
       {step === STEP.PENDING && (
@@ -440,7 +454,7 @@ export function PartnerPaymentPage() {
       {step === STEP.CANCELLED && <CheckoutResult variant="cancelled" onRestart={restartFlow} />}
       {step === STEP.TIMEOUT && <CheckoutResult variant="timeout" onRestart={restartFlow} />}
       {step === STEP.ERROR && (
-        <CheckoutResult variant="error" message={problem ?? undefined} onRestart={restartFlow} />
+        <CheckoutResult variant="error" message={problem ?? undefined} onBackToBill={restartFlow} />
       )}
     </>
   );

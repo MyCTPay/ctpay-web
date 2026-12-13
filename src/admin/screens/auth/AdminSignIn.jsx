@@ -15,6 +15,15 @@ const DEMO = {
   admin: { email: 'admin@ctpay.com', name: 'Admin', roles: ['SUPER_ADMIN'] },
 };
 
+function hasRole(accessToken, role) {
+  try {
+    const payload = JSON.parse(atob(accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return Array.isArray(payload.roles) && payload.roles.includes(role);
+  } catch {
+    return false;
+  }
+}
+
 export function AdminSignIn() {
   const { signIn, signInDirect } = useAdminAuth();
   const navigate                 = useNavigate();
@@ -60,6 +69,11 @@ export function AdminSignIn() {
       }
 
       const data = await res.json();
+      // Partner portal and restaurant logins use the same sign-in endpoint: only platform admins get in here.
+      if (!hasRole(data.accessToken, 'ROLE_PLATFORM_ADMIN')) {
+        setError('This account can’t use the admin portal.');
+        return;
+      }
       signIn(data);
       navigate('/admin/dashboard');
     } catch {

@@ -5,6 +5,7 @@ import { useAdminAuth } from '@/admin/context/AdminAuthContext';
 
 const NAV_ITEMS = [
   { path: '/admin/dashboard/restaurants', label: 'Restaurants', icon: 'Restaurant' },
+  { path: '/admin/dashboard/integrations', label: 'Integrations', icon: 'Plug' },
   { path: '/admin/dashboard/stats',       label: 'Statistics',  icon: 'Dashboard'  },
   { path: '/admin/dashboard/complaints',  label: 'Complaints',  icon: 'Complaint'  },
 ];

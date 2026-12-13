@@ -100,6 +100,30 @@ export default defineConfig(({ mode }) => {
           target: INTEGRATION_TARGET,
           changeOrigin: true,
         },
+        // Auth service admin: partner portal logins (/admin/partner-users).
+        '/api/v1/admin/partner-users': {
+          target: AUTH_TARGET,
+          changeOrigin: true,
+        },
+        // Restaurant service admin (Lite modules switches, PUT /admin/restaurants/{id}/modules/{module}).
+        '/api/v1/admin/restaurants': {
+          target: RESTAURANT_TARGET,
+          changeOrigin: true,
+        },
+        // Integration service admin (partners, restaurant links, logins, tables, partner payments).
+        // Listed one by one because /api/v1/admin/restaurants above belongs to restaurant-service.
+        '/api/v1/admin/integration-clients': {
+          target: INTEGRATION_TARGET,
+          changeOrigin: true,
+        },
+        '/api/v1/admin/integration-connectors': {
+          target: INTEGRATION_TARGET,
+          changeOrigin: true,
+        },
+        '/api/v1/admin/partner-payments': {
+          target: INTEGRATION_TARGET,
+          changeOrigin: true,
+        },
 
         // Payment service (8086) — BOB checkout sessions + payment capture
         '/api/v1/sessions': {

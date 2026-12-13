@@ -77,6 +77,9 @@ function ResultIcon({ type }) {
  * @param {string}   [message]    Error detail (error variant); replaces the default line otherwise
  * @param {Function} [onRestart]  Back to landing (cancel / timeout / error)
  * @param {Function} [onRetry]    Retry checkout (error variant) / check again (pending variant)
+ * @param {Function} [onBackToBill]  Partner bills: back to the table's bill (success while something is still due, and
+ *                                   failed payments). Shown as the main button.
+ * @param {number}   [remainingDue]  Success variant with onBackToBill: what is still to pay on the table (0 = settled)
  */
 export function CheckoutResult({
   variant,
@@ -86,6 +89,8 @@ export function CheckoutResult({
   message,
   onRestart,
   onRetry,
+  onBackToBill,
+  remainingDue,
 }) {
   const cfg = CONFIG[variant] ?? CONFIG.error;
   const ref =
@@ -146,6 +151,21 @@ export function CheckoutResult({
             </div>
           )}
 
+          {variant === 'success' && onBackToBill && remainingDue != null && (
+            Number(remainingDue) > 0 ? (
+              <div className="checkout-result__actions">
+                <p className="checkout-result__remaining" role="status">
+                  {fmt(order?.currency, remainingDue)} is still left to pay on this table.
+                </p>
+                <Button variant="primary" size="lg" onClick={onBackToBill}>
+                  Back to the bill
+                </Button>
+              </div>
+            ) : (
+              <p className="checkout-result__remaining" role="status">The bill for this table is fully paid.</p>
+            )
+          )}
+
           {variant === 'cancelled' && onRestart && (
             <Button variant="primary" size="lg" onClick={onRestart}>
               Back to order
@@ -166,6 +186,11 @@ export function CheckoutResult({
 
           {variant === 'error' && (
             <div className="checkout-result__actions">
+              {onBackToBill && (
+                <Button variant="primary" size="lg" onClick={onBackToBill}>
+                  Back to the bill
+                </Button>
+              )}
               {onRetry && (
                 <Button variant="primary" size="lg" onClick={onRetry}>
                   Try again

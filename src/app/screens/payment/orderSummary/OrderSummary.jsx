@@ -80,6 +80,10 @@ export function OrderSummary({ order, onNext, onBack, payOffline = false, totals
 
           {totals ? (
             <>
+              <div className="order-summary__row">
+                <span>Bill total</span>
+                <span>{fmt(order.currency, totals.total)}</span>
+              </div>
               {Number(totals.paid) > 0 && (
                 <div className="order-summary__row">
                   <span>Already paid</span>

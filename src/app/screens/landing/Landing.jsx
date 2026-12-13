@@ -7,7 +7,14 @@ const fmt = (currency, n) =>
 // Items may carry their own line amount (partner bills); otherwise price × quantity.
 const lineTotal = item => item.amount ?? item.price * item.qty;
 
-export function Landing({ order, onNext }) {
+// Partner bills mark lines already settled at the table.
+const SETTLED = { PAID: 'Paid', PROCESSING: 'Paid', IN_CHECKOUT: 'Being paid' };
+
+/**
+ * @param {object} [totals]  Partner bills: { total, paid, pending, due } from the server. With it the card lists every
+ *                           item (settled ones marked) and shows the bill total, what is paid and what is left.
+ */
+export function Landing({ order, onNext, totals }) {
   const total = order?.total ?? order?.items?.reduce((s, i) => s + lineTotal(i), 0) ?? 0;
   const currency = order?.currency ?? 'USD';
   const items = order?.items ?? [];
@@ -35,21 +42,32 @@ export function Landing({ order, onNext }) {
           <Card className="landing__summary">
             <div className="landing__summary-row">
               <span className="landing__summary-label">
-                {items.length} item{items.length !== 1 ? 's' : ''}
+                {totals ? 'Left to pay' : `${items.length} item${items.length !== 1 ? 's' : ''}`}
               </span>
               <span className="landing__summary-total">
-                {fmt(currency, total)}
+                {fmt(currency, totals ? totals.due : total)}
               </span>
             </div>
 
             <ul className="landing__items-preview">
               {items.map((item) => (
-                <li key={item.id} className="landing__item-preview">
-                  <span>{item.qty}× {item.name}</span>
+                <li key={item.id} className={`landing__item-preview${SETTLED[item.status] ? ' landing__item-preview--settled' : ''}`}>
+                  <span>
+                    {item.qty}× {item.name}
+                    {SETTLED[item.status] && <span className="landing__item-tag">{SETTLED[item.status]}</span>}
+                  </span>
                   <span>{fmt(currency, lineTotal(item))}</span>
                 </li>
               ))}
             </ul>
+
+            {totals && (
+              <dl className="landing__totals">
+                <div><dt>Bill total</dt><dd>{fmt(currency, totals.total)}</dd></div>
+                {Number(totals.paid) > 0 && <div><dt>Already paid</dt><dd>− {fmt(currency, totals.paid)}</dd></div>}
+                {Number(totals.pending) > 0 && <div><dt>Being paid</dt><dd>− {fmt(currency, totals.pending)}</dd></div>}
+              </dl>
+            )}
           </Card>
 
           <div className="landing__actions">

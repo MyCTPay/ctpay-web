@@ -77,8 +77,27 @@ function removeCheckoutScript() {
   document.getElementById(SCRIPT_ID)?.remove();
 }
 
+// MPGS checkout.js keeps the last session in this tab's sessionStorage and, while these keys are there,
+// Checkout.configure() *replaces the session id we pass* with the saved one ("resume"). After a paid checkout that
+// is an order that is already paid, so the next payment in the same tab fails with "Payment for this order has
+// already been received". CTPay never resumes MPGS sessions (bank returns are confirmed by our server), so every
+// new checkout starts from a clean slate.
+const MPGS_SAVED_KEYS = [
+  'HostedCheckout_sessionId',
+  'HostedCheckout_embedContainer',
+  'HostedCheckout_merchantState',
+  'HostedCheckout_showLightboxFunc',
+];
+
+function clearSavedCheckoutSession() {
+  try {
+    MPGS_SAVED_KEYS.forEach(k => sessionStorage.removeItem(k));
+  } catch { /* storage unavailable: nothing saved either */ }
+}
+
 function loadCheckoutScript(src) {
   removeCheckoutScript();
+  clearSavedCheckoutSession();
   const script = document.createElement('script');
   script.id = SCRIPT_ID;
   script.src = `${src}${src.includes('?') ? '&' : '?'}_=${Date.now()}`;
@@ -195,6 +214,7 @@ export function BobCheckout({
       const reference = normalizeResultIndicator(resultIndicator);
       setPhase('processing');
       removeCheckoutScript();
+      clearSavedCheckoutSession();
       const { data: payData, error: payErr } = await submitPaymentRef.current({
         resultIndicator: reference,
         sessionId,
@@ -225,6 +245,8 @@ export function BobCheckout({
 
       const sessionVersion = resolveSessionVersion(data);
 
+      // Again right before configure: nothing saved from an earlier checkout may replace this session.
+      clearSavedCheckoutSession();
       // MPGS checkout v67+: only `session` is allowed here. returnUrl, merchant,
       // operation, etc. must be set server-side via INITIATE_CHECKOUT when
       // POST /sessions creates the session (see payload above).

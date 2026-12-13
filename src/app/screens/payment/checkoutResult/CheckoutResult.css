@@ -158,3 +158,11 @@
   width: 100%;
   justify-content: center;
 }
+
+/* Partner bills: what is still due on the table after this payment. */
+.checkout-result__remaining {
+  margin: var(--space-4) 0 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--color-text-secondary);
+}
