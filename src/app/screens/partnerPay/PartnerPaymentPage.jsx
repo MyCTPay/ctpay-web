@@ -12,7 +12,8 @@ import {
   linkSearchParams,
   openSession,
   getBill,
-  startPayment,
+  holdLines,
+  openPaymentCheckout,
   completePayment,
   cancelPayment,
   rememberPayment,
@@ -24,8 +25,9 @@ import {
  * Pay a bill that lives on a partner POS (BIMPOS…). Diners arrive with ?code=… from a QR
  * code CTPay printed for the table (flow 2), or with the partner's own
  * ?clientId=…&restaurantId=…&tableId=… from its QR ordering (flow 1). The server reads the
- * bill from the partner, holds the items being paid, opens the bank checkout and reports
- * the payment back to the partner.
+ * bill from the partner, holds the items the diner picked when they press Continue (so
+ * nobody else at the table can pay them), opens the bank checkout and reports the payment
+ * back to the partner. The bill refreshes every few seconds while the diner chooses.
  */
 
 const STEP = {
@@ -48,7 +50,9 @@ const STEP = {
 // The bill changed under the diner (someone else paid, a line was added…): show it again.
 const BILL_CHANGED = new Set([
   'LINES_TAKEN', 'ITEM_NOT_PAYABLE', 'NOTHING_TO_PAY', 'MULTI_QUANTITY_LINES', 'AMBIGUOUS_LINES', 'MODE_NOT_SUPPORTED',
+  'BILL_CHANGED', 'HOLD_NOT_ACTIVE', 'NO_ITEMS_SELECTED',
 ]);
+const BILL_REFRESH_MS = 10_000;
 const WAITING_FOR_BANK = new Set(['CHECKOUT_PENDING', 'CAPTURING']);
 const POLL_ATTEMPTS = 5;
 const POLL_DELAY_MS = 4000;
@@ -222,6 +226,12 @@ export function PartnerPaymentPage() {
   const settle = useCallback(async (paymentId) => {
     const { data } = await withSession(t => completePayment(t, paymentId));
     if (!data) return false;
+    if (data.status === 'HELD') {
+      // Held at Continue but never taken to the bank: give the items back.
+      await withSession(t => cancelPayment(t, paymentId));
+      forget();
+      return false;
+    }
     if (!WAITING_FOR_BANK.has(data.status)) {
       if (data.paid) {
         showOutcome(data);
@@ -285,24 +295,61 @@ export function PartnerPaymentPage() {
     loadBill(STEP.SUMMARY);
   }, [forget, loadBill]);
 
-  // BobCheckout asks for the bank session through this: the server holds the items and opens the checkout.
-  const openCheckout = useCallback(async () => {
-    const body = selection?.mode === 'items'
-      ? { mode: 'BY_ITEM', lineKeys: selection.itemIds, tipAmount: tip || null }
-      : { mode: 'FULL', lineKeys: null, tipAmount: tip || null };
-    const { data, error } = await withSession(t => startPayment(t, body));
+  // The bill moved under the diner (someone was faster, the POS changed): show it again on the split screen.
+  const billChanged = useCallback(async (message) => {
+    showToast({ message, variant: 'info', duration: 6000 });
+    forget();
+    setSelection(null);
+    await loadBill(STEP.SPLIT);
+  }, [forget, loadBill, showToast]);
+
+  // Continue on the split screen: the server holds the picked items (or all unpaid ones) for this diner.
+  const holdSelection = useCallback(async (sel) => {
+    const body = sel.mode === 'items'
+      ? { mode: 'BY_ITEM', lineKeys: sel.itemIds, replacePaymentId: paymentIdRef.current }
+      : { mode: 'FULL', lineKeys: null, replacePaymentId: paymentIdRef.current };
+    const { data, error } = await withSession(t => holdLines(t, body));
+    if (!mountedRef.current) return;
     if (error) {
-      if (BILL_CHANGED.has(error.code)) {
-        showToast({ message: error.message, variant: 'info', duration: 6000 });
-        setSelection(null);
-        await loadBill(STEP.SUMMARY);
-      }
-      return { data: null, error };
+      if (BILL_CHANGED.has(error.code)) await billChanged(error.message);
+      else showToast({ message: error.message ?? 'We could not hold your items. Please try again.', variant: 'error', duration: 6000 });
+      return;
     }
     paymentIdRef.current = data.paymentId;
     rememberPayment(data.paymentId);
+    setSelection({ ...sel, amount: Number(data.linesAmount), paymentId: data.paymentId });
+    if (bill?.tipsAllowed) {
+      setStep(STEP.TIP);
+    } else {
+      setTip(0);
+      setStep(STEP.METHOD);
+    }
+  }, [withSession, billChanged, showToast, bill]);
+
+  // Back to the split screen: give the held items back so others can pay them.
+  const releaseSelection = useCallback(() => {
+    const paymentId = paymentIdRef.current;
+    if (paymentId) withSession(t => cancelPayment(t, paymentId));
+    forget();
+    setSelection(null);
+    setStep(STEP.SPLIT);
+    loadBill();
+  }, [withSession, forget, loadBill]);
+
+  // BobCheckout asks for the bank session through this: the server opens it for the held items plus tip.
+  const openCheckout = useCallback(async () => {
+    const paymentId = paymentIdRef.current;
+    if (!paymentId) {
+      await billChanged('Your items are no longer held for you. Please choose again.');
+      return { data: null, error: { message: 'Not held' } };
+    }
+    const { data, error } = await withSession(t => openPaymentCheckout(t, paymentId, tip || null));
+    if (error) {
+      if (BILL_CHANGED.has(error.code)) await billChanged(error.message);
+      return { data: null, error };
+    }
     return { data, error: null };
-  }, [selection, tip, withSession, loadBill, showToast]);
+  }, [tip, withSession, billChanged]);
 
   // Embedded checkout finished: the server checks with the bank (never trusts the browser).
   const submitPayment = useCallback(async () => {
@@ -313,11 +360,13 @@ export function PartnerPaymentPage() {
     return res;
   }, [withSession]);
 
+  // Leaving the bank checkout gives the items back, so the diner chooses again.
   const handleCheckoutBack = useCallback(async () => {
     const paymentId = paymentIdRef.current;
     if (paymentId && await settle(paymentId)) return;
-    setStep(STEP.METHOD);
-  }, [settle]);
+    setSelection(null);
+    await loadBill(STEP.SPLIT);
+  }, [settle, loadBill]);
 
   const handleCheckoutError = useCallback(async (message) => {
     const paymentId = paymentIdRef.current;
@@ -332,8 +381,20 @@ export function PartnerPaymentPage() {
     setStep(STEP.CANCELLED);
   }, [settle]);
 
+  // Keep the bill fresh while the diner chooses, so items others hold show as "Being paid".
+  useEffect(() => {
+    if (![STEP.LANDING, STEP.SUMMARY, STEP.SPLIT].includes(step)) return undefined;
+    const id = setInterval(async () => {
+      if (document.hidden) return;
+      const { data } = await withSession(getBill);
+      if (data && mountedRef.current) setBill(data);
+    }, BILL_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [step, withSession]);
+
   const allItems = useMemo(() => (bill ? toItems(bill.lines) : []), [bill]);
   const payableItems = useMemo(() => allItems.filter(i => i.status === 'UNPAID'), [allItems]);
+  const lockedItems = useMemo(() => allItems.filter(i => i.status !== 'UNPAID'), [allItems]);
   const tableId = tableLabel(tableName) ?? bill?.tableRef ?? link.tableId;
   const currency = bill?.currency ?? payment?.currency ?? 'USD';
   const subtitle = `Table ${tableId}`;
@@ -390,15 +451,8 @@ export function PartnerPaymentPage() {
           modes={['full', 'items']}
           disabledModes={disabledModes}
           subtitle={subtitle}
-          onNext={sel => {
-            setSelection(sel);
-            if (bill.tipsAllowed) {
-              setStep(STEP.TIP);
-            } else {
-              setTip(0);
-              setStep(STEP.METHOD);
-            }
-          }}
+          lockedItems={lockedItems}
+          onNext={holdSelection}
           onBack={() => setStep(STEP.SUMMARY)}
         />
       )}
@@ -407,7 +461,7 @@ export function PartnerPaymentPage() {
           baseAmount={selection?.amount ?? 0}
           currency={currency}
           onNext={t => { setTip(round2(t)); setStep(STEP.METHOD); }}
-          onBack={() => setStep(STEP.SPLIT)}
+          onBack={releaseSelection}
         />
       )}
       {step === STEP.METHOD && (
@@ -415,7 +469,7 @@ export function PartnerPaymentPage() {
           total={total}
           currency={currency}
           onNext={() => setStep(STEP.CHECKOUT)}
-          onBack={() => setStep(bill?.tipsAllowed ? STEP.TIP : STEP.SPLIT)}
+          onBack={() => (bill?.tipsAllowed ? setStep(STEP.TIP) : releaseSelection())}
         />
       )}
       {step === STEP.CHECKOUT && (

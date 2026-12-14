@@ -338,3 +338,30 @@
   width: 100%;
   justify-content: center;
 }
+
+/* Items someone else at the table paid or is paying: shown greyed out, not selectable */
+.split-choice__item-row--locked,
+.split-choice__item-row--locked:hover {
+  cursor: not-allowed;
+  opacity: 0.55;
+  background: var(--color-surface-overlay);
+  border-color: var(--color-border);
+  border-style: dashed;
+}
+
+.split-choice__item-lock {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.split-choice__hint {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+}

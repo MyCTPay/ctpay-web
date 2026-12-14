@@ -98,6 +98,9 @@ export function PartnerPaymentsTab({ client, restaurants }) {
                   </td>
                   <td>
                     <div className="cp-int-nowrap">{fmtMoney(p.amount, p.currency)}</div>
+                    {Number(p.tipAmount) > 0 && (
+                      <div className="cp-int-nowrap cp-int-muted">incl. tip {fmtMoney(p.tipAmount, p.currency)}</div>
+                    )}
                     <span className={`cp-rest-pill cp-rest-pill--${sm.cls}`} style={{ marginTop: 6 }}>{sm.label}</span>
                   </td>
                   <td>

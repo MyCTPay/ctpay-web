@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Button, Card, Container, Icon } from '@/common';
 import './SplitChoice.css';
 
@@ -57,43 +57,81 @@ const MODES = [
 // Items may carry their own line amount (partner bills); otherwise price × quantity.
 const lineTotal = item => item.amount ?? item.price * item.qty;
 
+// Items someone else at the table paid or is paying right now.
+const LOCKED_LABEL = {
+  PAID:        'Paid',
+  PROCESSING:  'Paid',
+  IN_CHECKOUT: 'Being paid',
+  BEING_PAID:  'Being paid',
+};
+const cents = n => Math.round(Number(n) * 100);
+
 /**
  * @param {string[]} [modes]          Mode ids to offer (default: all)
  * @param {object}   [disabledModes]  { [modeId]: reason } — shown but not selectable
  * @param {string}   [subtitle]       Replaces "Order #…" in the header
+ * @param {object[]} [lockedItems]    Items others paid or are paying (status PAID / BEING_PAID…): shown, not selectable
+ * @param {number}   [due]            What is left to pay (others' payments and holds taken off); default: the items' sum
+ * @param {number}   [splitTotal]     What "Split evenly" divides; default: due
+ *
+ * onNext(selection) may return a promise (the server holds the selection): Continue waits for it.
  */
-export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, subtitle }) {
+export function SplitChoice({
+  order, onNext, onBack, modes, disabledModes = {}, subtitle, lockedItems = [], due, splitTotal,
+}) {
   const [mode, setMode] = useState(null);
   const [headCount, setHeadCount] = useState(2);
   const [selected, setSelected] = useState(() => new Set(order.items.map(i => i.id)));
   const [customAmt, setCustomAmt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
 
-  const base = order.items.reduce((sum, i) => sum + lineTotal(i), 0);
+  // The bill refreshes while the diner chooses: picks someone else took meanwhile no longer count.
+  const picked = useMemo(
+    () => new Set(order.items.filter(i => selected.has(i.id)).map(i => i.id)),
+    [order.items, selected],
+  );
+
+  const base = due ?? order.items.reduce((sum, i) => sum + lineTotal(i), 0);
+  const evenBase = splitTotal ?? base;
   const offered = modes ? MODES.filter(m => modes.includes(m.id)) : MODES;
 
   const shareAmount = useMemo(() => {
     if (mode === 'full')   return base;
-    if (mode === 'even')   return base / headCount;
-    if (mode === 'items')  return order.items.filter(i => selected.has(i.id)).reduce((s, i) => s + lineTotal(i), 0); // eslint-disable-line
+    if (mode === 'even')   return Math.min(evenBase / headCount, base);
+    if (mode === 'items')  return order.items.filter(i => picked.has(i.id)).reduce((s, i) => s + lineTotal(i), 0);
     if (mode === 'custom') return parseFloat(customAmt) || 0;
     return 0;
-  }, [mode, base, headCount, selected, customAmt]);
+  }, [mode, base, evenBase, headCount, picked, order.items, customAmt]);
 
-  const canContinue =
+  const tooMuch = (mode === 'custom' || mode === 'items') && cents(shareAmount) > cents(base);
+
+  const canContinue = !tooMuch && base > 0 && (
     mode === 'full' ||
     (mode === 'even'   && headCount >= 2) ||
-    (mode === 'items'  && selected.size > 0) ||
-    (mode === 'custom' && shareAmount > 0);
+    (mode === 'items'  && picked.size > 0) ||
+    (mode === 'custom' && shareAmount > 0));
+
+  const handleContinue = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onNext(buildSelection());
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
 
   const buildSelection = () => {
     const base = { mode, amount: shareAmount };
     if (mode === 'even') return { ...base, totalPeople: headCount };
     if (mode === 'items') {
-      const picked = order.items.filter(i => selected.has(i.id));
+      const chosen = order.items.filter(i => picked.has(i.id));
       return {
         ...base,
-        itemIds: picked.map(i => i.id),
-        items: picked.map(i => ({
+        itemIds: chosen.map(i => i.id),
+        items: chosen.map(i => ({
           orderItemId: i.orderItemId ?? i.id,
           quantity:    i.qty,
           amount:      Number(lineTotal(i).toFixed(2)),
@@ -123,9 +161,16 @@ export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, 
           <span className="split-choice__eyebrow">How would you like to pay?</span>
           <h2 className="split-choice__title">Payment options</h2>
           <p className="split-choice__sub">
-            {subtitle ?? `Order #${order.number}`} · {fmt(order.currency, base)} total
+            {subtitle ?? `Order #${order.number}`} · {fmt(order.currency, base)} {due != null ? 'left to pay' : 'total'}
           </p>
         </header>
+
+        {due != null && base <= 0 && (
+          <p className="split-choice__hint" role="status">
+            Nothing is left to pay right now: the rest is paid or being paid by others at the table.
+            If someone stops paying, this page updates by itself.
+          </p>
+        )}
 
         <div className="split-choice__modes" role="radiogroup" aria-label="Payment split options">
           {offered.map(m => {
@@ -178,7 +223,7 @@ export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, 
             <div className="split-choice__breakdown">
               <div className="split-choice__breakdown-row">
                 <span>Bill total</span>
-                <span>{fmt(order.currency, base)}</span>
+                <span>{fmt(order.currency, evenBase)}</span>
               </div>
               <div className="split-choice__breakdown-row">
                 <span>Divided by</span>
@@ -197,7 +242,7 @@ export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, 
           <Card className="split-choice__detail">
             <ul className="split-choice__item-list" aria-label="Select items to pay for">
               {order.items.map(item => { // eslint-disable-line
-                const on = selected.has(item.id);
+                const on = picked.has(item.id);
                 return (
                   <li key={item.id}>
                     <button
@@ -220,7 +265,24 @@ export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, 
                   </li>
                 );
               })}
+              {lockedItems.map(item => (
+                <li key={`locked-${item.id}`}>
+                  <div className="split-choice__item-row split-choice__item-row--locked" aria-disabled="true">
+                    <div className="split-choice__item-check" aria-hidden="true" />
+                    <span className="split-choice__item-qty">{item.qty}×</span>
+                    <span className="split-choice__item-name">{item.name}</span>
+                    <span className="split-choice__item-lock">{LOCKED_LABEL[item.status] ?? 'Unavailable'}</span>
+                    <span className="split-choice__item-price">{fmt(order.currency, lineTotal(item))}</span>
+                  </div>
+                </li>
+              ))}
             </ul>
+            {tooMuch && (
+              <p className="split-choice__hint" role="status">
+                Part of the bill is already paid or being paid, so these items come to more than the
+                {' '}{fmt(order.currency, base)} left. Choose a custom amount instead.
+              </p>
+            )}
             <div className="split-choice__breakdown">
               <div className="split-choice__breakdown-row split-choice__breakdown-row--total">
                 <span>Your total</span>
@@ -249,10 +311,15 @@ export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, 
             </div>
           <div className="split-choice__breakdown">
             <div className="split-choice__breakdown-row">
-              <span>Bill total</span>
+              <span>{due != null ? 'Left to pay' : 'Bill total'}</span>
               <span>{fmt(order.currency, base)}</span>
             </div>
           </div>
+          {tooMuch && (
+            <p className="split-choice__hint" role="status">
+              Only {fmt(order.currency, base)} is left to pay on this bill.
+            </p>
+          )}
           </Card>
         )}
 
@@ -262,9 +329,11 @@ export function SplitChoice({ order, onNext, onBack, modes, disabledModes = {}, 
               variant="primary"
               size="lg"
               icon={<Icon name="arrow" size={18} />}
-              onClick={() => onNext(buildSelection())}
+              onClick={handleContinue}
+              disabled={busy}
+              aria-busy={busy}
             >
-              Continue · {fmt(order.currency, shareAmount)}
+              {busy ? 'Holding your selection…' : `Continue · ${fmt(order.currency, shareAmount)}`}
             </Button>
           </div>
         )}
