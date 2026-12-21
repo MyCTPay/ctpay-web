@@ -15,6 +15,7 @@ import {
   holdLines,
   openPaymentCheckout,
   completePayment,
+  getPayment,
   cancelPayment,
   rememberPayment,
   rememberedPayment,
@@ -257,7 +258,15 @@ export function PartnerPaymentPage() {
    * When the bank can't be asked, the items stay held until their hold runs out.
    */
   const settle = useCallback(async (paymentId) => {
-    const { data, error } = await withSession(t => completePayment(t, paymentId));
+    // Look first, without asking the bank: only a checkout that reached the bank is worth checking there.
+    const seen = await withSession(t => getPayment(t, paymentId));
+    if (!seen.data) {
+      if (seen.error?.status === 404) forget();
+      return false;
+    }
+    const { data, error } = WAITING_FOR_BANK.has(seen.data.status)
+      ? await withSession(t => completePayment(t, paymentId))
+      : seen;
     if (!data) {
       // A payment the server doesn't know for this link (another table, an old tab): stop asking about it on every load.
       if (error?.status === 404) forget();
