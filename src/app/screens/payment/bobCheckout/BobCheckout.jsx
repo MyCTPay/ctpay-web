@@ -109,7 +109,7 @@ function loadCheckoutScript(src) {
   return new Promise((resolve, reject) => {
     script.onload = () => resolve();
     script.onerror = () => reject(new Error('Failed to load the secure checkout.'));
-    setTimeout(() => reject(new Error('Secure checkout timed out. Please try again.')), 15_000);
+    setTimeout(() => reject(new Error('Secure checkout timed out. Please try again.')), 30_000);
   });
 }
 
