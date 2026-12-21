@@ -48,7 +48,8 @@ export function readLink(searchParams) {
   return {
     code:         searchParams.get('code'),
     clientId:     searchParams.get('clientId'),
-    restaurantId: searchParams.get('restaurantId'),
+    // BIMPOS's links call it restid.
+    restaurantId: searchParams.get('restaurantId') ?? searchParams.get('restid') ?? searchParams.get('restId'),
     tableId:      searchParams.get('tableId'),
     data:         searchParams.get('data'),
     ts:           ts ? Number(ts) : null,
