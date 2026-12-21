@@ -15,8 +15,10 @@ const SETTLED = { PAID: 'Paid', PROCESSING: 'Paid', IN_CHECKOUT: 'Being paid' };
  * @param {object} [totals]  Partner bills: { total, paid, pending, due } from the server. With it the card lists every
  *                           item (settled ones marked) and shows the bill total, what is paid and what is left.
  * @param {Function} [onReturnToMenu]  Partner links with a redirect URL: a "Return to menu" button under the main one.
+ * @param {string}   [nextLabel]       Text of the main button.
+ * @param {string}   [blockedMessage]  Shown instead of the main button (e.g. nothing left to pay).
  */
-export function Landing({ order, onNext, totals, onReturnToMenu }) {
+export function Landing({ order, onNext, totals, onReturnToMenu, nextLabel = 'View order & pay', blockedMessage }) {
   const total = order?.total ?? order?.items?.reduce((s, i) => s + lineTotal(i), 0) ?? 0;
   const currency = order?.currency ?? 'USD';
   const items = order?.items ?? [];
@@ -31,7 +33,7 @@ export function Landing({ order, onNext, totals, onReturnToMenu }) {
         <div className="landing__content" data-reveal="in">
           <span className="landing__eyebrow">
             <span className="landing__eyebrow-dot" aria-hidden="true" />
-            Ready to pay
+            {blockedMessage ? 'Your bill' : 'Ready to pay'}
           </span>
 
           <div className="landing__restaurant">
@@ -54,11 +56,24 @@ export function Landing({ order, onNext, totals, onReturnToMenu }) {
             <ul className="landing__items-preview">
               {items.map((item) => (
                 <li key={item.id} className={`landing__item-preview${SETTLED[item.status] ? ' landing__item-preview--settled' : ''}`}>
-                  <span>
-                    {item.qty}× {item.name}
-                    {SETTLED[item.status] && <span className="landing__item-tag">{lockedLabel(item, SETTLED)}</span>}
-                  </span>
-                  <span>{fmt(currency, lineTotal(item))}</span>
+                  <div className="landing__item-body">
+                    <span>
+                      {item.qty}× {item.name}
+                      {SETTLED[item.status] && <span className="landing__item-tag">{lockedLabel(item, SETTLED)}</span>}
+                    </span>
+                    {item.modifiers?.length > 0 && (
+                      <ul className="landing__item-mods">
+                        {item.modifiers.map(m => (
+                          <li key={m.id} className="landing__item-mod">
+                            {m.name}
+                            {m.price > 0 && <span className="landing__item-mod-price">+{fmt(currency, m.price)}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {item.notes && <p className="landing__item-notes">{item.notes}</p>}
+                  </div>
+                  <span className="landing__item-amount">{fmt(currency, lineTotal(item))}</span>
                 </li>
               ))}
             </ul>
@@ -73,14 +88,18 @@ export function Landing({ order, onNext, totals, onReturnToMenu }) {
           </Card>
 
           <div className="landing__actions">
-            <Button
-              variant="primary"
-              size="lg"
-              icon={<Icon name="arrow" size={18} />}
-              onClick={onNext}
-            >
-              View order &amp; pay
-            </Button>
+            {blockedMessage ? (
+              <p className="landing__blocked" role="status">{blockedMessage}</p>
+            ) : (
+              <Button
+                variant="primary"
+                size="lg"
+                icon={<Icon name="arrow" size={18} />}
+                onClick={onNext}
+              >
+                {nextLabel}
+              </Button>
+            )}
             {onReturnToMenu && (
               <Button variant="secondary" size="lg" onClick={onReturnToMenu}>
                 Return to menu
