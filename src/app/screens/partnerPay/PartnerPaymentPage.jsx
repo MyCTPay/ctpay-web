@@ -257,8 +257,12 @@ export function PartnerPaymentPage() {
    * When the bank can't be asked, the items stay held until their hold runs out.
    */
   const settle = useCallback(async (paymentId) => {
-    const { data } = await withSession(t => completePayment(t, paymentId));
-    if (!data) return false;
+    const { data, error } = await withSession(t => completePayment(t, paymentId));
+    if (!data) {
+      // A payment the server doesn't know for this link (another table, an old tab): stop asking about it on every load.
+      if (error?.status === 404) forget();
+      return false;
+    }
     if (data.status === 'HELD') {
       // Held at Continue but never taken to the bank: give the items back.
       await withSession(t => cancelPayment(t, paymentId));
