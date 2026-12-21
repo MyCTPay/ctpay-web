@@ -13,8 +13,9 @@ const SETTLED = { PAID: 'Paid', PROCESSING: 'Paid', IN_CHECKOUT: 'Being paid' };
 /**
  * @param {object} [totals]  Partner bills: { total, paid, pending, due } from the server. With it the card lists every
  *                           item (settled ones marked) and shows the bill total, what is paid and what is left.
+ * @param {Function} [onReturnToMenu]  Partner links with a redirect URL: a "Return to menu" button under the main one.
  */
-export function Landing({ order, onNext, totals }) {
+export function Landing({ order, onNext, totals, onReturnToMenu }) {
   const total = order?.total ?? order?.items?.reduce((s, i) => s + lineTotal(i), 0) ?? 0;
   const currency = order?.currency ?? 'USD';
   const items = order?.items ?? [];
@@ -79,6 +80,11 @@ export function Landing({ order, onNext, totals }) {
             >
               View order &amp; pay
             </Button>
+            {onReturnToMenu && (
+              <Button variant="secondary" size="lg" onClick={onReturnToMenu}>
+                Return to menu
+              </Button>
+            )}
           </div>
 
           <p className="landing__security">

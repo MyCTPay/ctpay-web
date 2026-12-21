@@ -40,7 +40,8 @@ async function call(path, { method = 'GET', body, token } = {}) {
 
 /**
  * The link parameters in the URL: the code on a table QR code CTPay printed (flow 2), or the
- * partner's own clientId, restaurantId, tableId (+ ts, sig when signed; flow 1).
+ * partner's own clientId, restaurantId, and tableId or data (+ ts, sig when signed; flow 1).
+ * data is encrypted by the partner (table, redirect URL, currency to show); only the server reads it.
  */
 export function readLink(searchParams) {
   const ts = searchParams.get('ts');
@@ -49,23 +50,29 @@ export function readLink(searchParams) {
     clientId:     searchParams.get('clientId'),
     restaurantId: searchParams.get('restaurantId'),
     tableId:      searchParams.get('tableId'),
+    data:         searchParams.get('data'),
     ts:           ts ? Number(ts) : null,
     sig:          searchParams.get('sig'),
   };
 }
 
-export const isLinkComplete = link => Boolean(link.code || (link.clientId && link.restaurantId && link.tableId));
+export const isLinkComplete = link =>
+  Boolean(link.code || (link.clientId && link.restaurantId && (link.tableId || link.data)));
 
 /** The link's own query string, without the checkout outcome the bank adds on return. */
 export function linkSearchParams(link) {
   if (link.code) return { code: link.code };
-  const params = { clientId: link.clientId, restaurantId: link.restaurantId, tableId: link.tableId };
+  const params = { clientId: link.clientId, restaurantId: link.restaurantId };
+  if (link.tableId) params.tableId = link.tableId;
+  if (link.data) params.data = link.data;
   if (link.ts != null) params.ts = String(link.ts);
   if (link.sig) params.sig = link.sig;
   return params;
 }
 
-const linkKey = link => (link.code ? `code:${link.code}` : [link.clientId, link.restaurantId, link.tableId].join('|'));
+const linkKey = link => (link.code
+  ? `code:${link.code}`
+  : [link.clientId, link.restaurantId, link.tableId ?? '', link.data ?? ''].join('|'));
 
 function storedSession(link) {
   try {
@@ -89,7 +96,14 @@ export async function openSession(link, { fresh = false } = {}) {
     method: 'POST',
     body: link.code
       ? { code: link.code }
-      : { clientId: link.clientId, restaurantId: link.restaurantId, tableId: link.tableId, ts: link.ts, sig: link.sig },
+      : {
+        clientId: link.clientId,
+        restaurantId: link.restaurantId,
+        tableId: link.tableId,
+        data: link.data,
+        ts: link.ts,
+        sig: link.sig,
+      },
   });
   if (error) return { data: null, error };
   const saved = { ...data, linkKey: linkKey(link) };
