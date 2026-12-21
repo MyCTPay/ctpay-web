@@ -5,7 +5,7 @@ import { Landing } from '@/app/screens/landing';
 import { OrderSummary, TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
 import { SplitChoice } from '@/app/screens/payment/splitChoice';
 import { clearCheckoutStorage } from '@/app/screens/payment/checkoutPersistence';
-import { useToast } from '@/common';
+import { Button, useToast } from '@/common';
 import {
   readLink,
   isLinkComplete,
@@ -62,23 +62,48 @@ const round2 = n => Math.round(Number(n) * 100) / 100;
 const tableLabel = name => (name ? name.replace(/^table\s+/i, '') : null);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/* Partner bill lines in the shape the shared payment screens use. */
-function toItems(lines) {
+// After a fully paid bill, how long the receipt shows before the diner goes back to the partner's menu.
+const REDIRECT_AFTER_MS = 4000;
+
+/*
+ * Partner bill lines in the shape the shared payment screens use. second: the figures in the bill's
+ * second currency (the link's showcurrency asked for it); a figure the partner didn't send falls back
+ * to the primary one so nothing shows as 0.
+ */
+function toItems(lines, second = false) {
+  const pick = (primary, other) => (second && other != null ? other : primary);
   return lines.map(l => ({
     id:     l.key,
     name:   l.name,
     qty:    Number(l.quantity),
-    price:  Number(l.unitPrice),
-    amount: Number(l.amount),
+    price:  Number(pick(l.unitPrice, l.unitPrice2)),
+    amount: Number(pick(l.amount, l.amount2)),
     notes:  l.note ?? '',
     status: l.status,
     modifiers: (l.modifiers ?? [])
-      .map((m, i) => ({ id: `${l.key}~${i}`, name: m.name, price: Number(m.unitPrice ?? 0) * Number(m.quantity ?? 1) }))
+      .map((m, i) => ({
+        id: `${l.key}~${i}`,
+        name: m.name,
+        price: second && m.amount2 != null
+          ? Number(m.amount2)
+          : Number(pick(m.unitPrice, m.unitPrice2) ?? 0) * Number(m.quantity ?? 1),
+      }))
       .filter(m => m.name),
   }));
 }
 
-function CentredMessage({ tableId, children }) {
+/**
+ * Which figures the bill pages show. The server says (display, from the link's showcurrency); the
+ * second currency is only used when the bill really has it. Paying is always in bill.currency.
+ */
+function shownCurrency(bill) {
+  const second = bill?.display === 'SECONDARY' && bill.secondCurrency?.code && bill.secondTotals;
+  return second
+    ? { second: true, code: bill.secondCurrency.code, totals: bill.secondTotals }
+    : { second: false, code: bill?.currency, totals: bill?.totals };
+}
+
+function CentredMessage({ tableId, children, onReturnToMenu }) {
   return (
     <>
       <Navbar order={tableId != null ? { tableId } : undefined} />
@@ -86,6 +111,9 @@ function CentredMessage({ tableId, children }) {
         <p style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)', textAlign: 'center', maxWidth: 420 }}>
           {children}
         </p>
+        {onReturnToMenu && (
+          <Button variant="secondary" size="lg" onClick={onReturnToMenu}>Return to menu</Button>
+        )}
       </div>
     </>
   );
@@ -114,6 +142,9 @@ export function PartnerPaymentPage() {
   const [payment, setPayment] = useState(null);     // the server's view of the diner's payment
   const [checkoutKey, setCheckoutKey] = useState(0);
   const [tableName, setTableName] = useState(null); // known for tables CTPay synced from the partner
+  // The partner's menu, from a link with encrypted data (the server checked it): "Return to menu" and
+  // where a diner goes once the table's bill is fully paid.
+  const [redirectUrl, setRedirectUrl] = useState(null);
 
   const tokenRef = useRef(null);
   const paymentIdRef = useRef(null);
@@ -128,6 +159,7 @@ export function PartnerPaymentPage() {
       if (error) return { data: null, error };
       tokenRef.current = data.token;
       setTableName(data.tableName ?? null);
+      setRedirectUrl(data.redirectUrl ?? null);
     }
     let res = await call(tokenRef.current);
     if (res.error?.status === 401) {
@@ -135,6 +167,7 @@ export function PartnerPaymentPage() {
       if (error) return { data: null, error };
       tokenRef.current = data.token;
       setTableName(data.tableName ?? null);
+      setRedirectUrl(data.redirectUrl ?? null);
       res = await call(tokenRef.current);
     }
     return res;
@@ -392,28 +425,54 @@ export function PartnerPaymentPage() {
     return () => clearInterval(id);
   }, [step, withSession]);
 
-  const allItems = useMemo(() => (bill ? toItems(bill.lines) : []), [bill]);
+  // The bill pages show the link's currency; tip, method and checkout are in the bill's own (primary) currency.
+  const shown = useMemo(() => shownCurrency(bill), [bill]);
+  const allItems = useMemo(() => (bill ? toItems(bill.lines, shown.second) : []), [bill, shown.second]);
   const payableItems = useMemo(() => allItems.filter(i => i.status === 'UNPAID'), [allItems]);
   const lockedItems = useMemo(() => allItems.filter(i => i.status !== 'UNPAID'), [allItems]);
   const tableId = tableLabel(tableName) ?? bill?.tableRef ?? link.tableId;
   const currency = bill?.currency ?? payment?.currency ?? 'USD';
+  const shownCode = shown.code ?? currency;
+  const shownTotals = shown.totals;
   const subtitle = `Table ${tableId}`;
   const total = round2((selection?.amount ?? 0) + tip);
 
+  // What the diner sees on the bill pages (landing, summary, split).
   const fullOrder = useMemo(
-    () => ({ number: '', tableId, currency, items: allItems }),
-    [tableId, currency, allItems],
+    () => ({ number: '', tableId, currency: shownCode, items: allItems }),
+    [tableId, shownCode, allItems],
   );
   const payableOrder = useMemo(
-    () => ({ number: '', tableId, currency, items: payableItems, total: Number(bill?.totals?.due ?? 0) }),
-    [tableId, currency, payableItems, bill],
+    () => ({ number: '', tableId, currency: shownCode, items: payableItems, total: Number(shownTotals?.due ?? 0) }),
+    [tableId, shownCode, payableItems, shownTotals],
   );
+  // The bank checkout is always in the bill's own currency, with its own figures.
+  const checkoutOrder = useMemo(
+    () => ({ number: '', tableId, currency, items: toItems(bill?.lines ?? []).filter(i => i.status === 'UNPAID'), total: Number(bill?.totals?.due ?? 0) }),
+    [tableId, currency, bill],
+  );
+
+  const returnToMenu = useCallback(() => {
+    if (redirectUrl) window.location.assign(redirectUrl);
+  }, [redirectUrl]);
+
+  // A fully paid table goes back to the partner's menu by itself, after a moment on the receipt.
+  const fullyPaid = step === STEP.SUCCESS && remainingDue != null && Number(remainingDue) <= 0;
+  useEffect(() => {
+    if (!fullyPaid || !redirectUrl) return undefined;
+    const id = setTimeout(() => window.location.assign(redirectUrl), REDIRECT_AFTER_MS);
+    return () => clearTimeout(id);
+  }, [fullyPaid, redirectUrl]);
 
   if (step === STEP.LOADING) {
     return <CentredMessage tableId={tableId}>Loading your bill…</CentredMessage>;
   }
   if (step === STEP.UNAVAILABLE) {
-    return <CentredMessage tableId={tableId}>{problem ?? 'Online payment is not available right now. Please pay your server.'}</CentredMessage>;
+    return (
+      <CentredMessage tableId={tableId} onReturnToMenu={redirectUrl ? returnToMenu : undefined}>
+        {problem ?? 'Online payment is not available right now. Please pay your server.'}
+      </CentredMessage>
+    );
   }
   if (step === STEP.CONFIRMING) {
     return <CentredMessage tableId={tableId}>Confirming your payment with your bank…</CentredMessage>;
@@ -433,12 +492,17 @@ export function PartnerPaymentPage() {
       <Navbar order={{ tableId }} />
       {step === STEP.LANDING && bill && (
         // Every item, paid ones marked, with the bill total and what is left (the server's own figures).
-        <Landing order={fullOrder} totals={bill.totals} onNext={() => setStep(STEP.SUMMARY)} />
+        <Landing
+          order={fullOrder}
+          totals={shownTotals}
+          onNext={() => setStep(STEP.SUMMARY)}
+          onReturnToMenu={redirectUrl ? returnToMenu : undefined}
+        />
       )}
       {step === STEP.SUMMARY && bill && (
         <OrderSummary
           order={fullOrder}
-          totals={bill.totals}
+          totals={shownTotals}
           subtitle={subtitle}
           blockedMessage={blockedMessage}
           onNext={() => setStep(STEP.SPLIT)}
@@ -475,7 +539,7 @@ export function PartnerPaymentPage() {
       {step === STEP.CHECKOUT && (
         <BobCheckout
           key={checkoutKey}
-          order={payableOrder}
+          order={checkoutOrder}
           amount={total}
           currency={currency}
           openSession={openCheckout}
@@ -496,6 +560,7 @@ export function PartnerPaymentPage() {
           message={payment?.message ?? undefined}
           remainingDue={remainingDue}
           onBackToBill={restartFlow}
+          onReturnToMenu={redirectUrl ? returnToMenu : undefined}
         />
       )}
       {step === STEP.PENDING && (

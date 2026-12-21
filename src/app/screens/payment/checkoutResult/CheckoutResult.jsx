@@ -80,6 +80,8 @@ function ResultIcon({ type }) {
  * @param {Function} [onBackToBill]  Partner bills: back to the table's bill (success while something is still due, and
  *                                   failed payments). Shown as the main button.
  * @param {number}   [remainingDue]  Success variant with onBackToBill: what is still to pay on the table (0 = settled)
+ * @param {Function} [onReturnToMenu]  Partner links with a redirect URL: once the table is fully paid, a
+ *                                     "Return to menu" button (the page also takes the diner there by itself).
  */
 export function CheckoutResult({
   variant,
@@ -91,6 +93,7 @@ export function CheckoutResult({
   onRetry,
   onBackToBill,
   remainingDue,
+  onReturnToMenu,
 }) {
   const cfg = CONFIG[variant] ?? CONFIG.error;
   const ref =
@@ -159,6 +162,15 @@ export function CheckoutResult({
                 </p>
                 <Button variant="primary" size="lg" onClick={onBackToBill}>
                   Back to the bill
+                </Button>
+              </div>
+            ) : onReturnToMenu ? (
+              <div className="checkout-result__actions">
+                <p className="checkout-result__remaining" role="status">
+                  The bill for this table is fully paid. Taking you back to the menu…
+                </p>
+                <Button variant="primary" size="lg" onClick={onReturnToMenu}>
+                  Return to menu
                 </Button>
               </div>
             ) : (
