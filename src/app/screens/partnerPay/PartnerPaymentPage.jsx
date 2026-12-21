@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Navbar } from '@/app/layout/navbar/Navbar';
 import { Landing } from '@/app/screens/landing';
-import { OrderSummary, TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
+import { TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
 import { SplitChoice } from '@/app/screens/payment/splitChoice';
 import { clearCheckoutStorage } from '@/app/screens/payment/checkoutPersistence';
 import { clockTime } from '@/app/screens/payment/heldLabel';
@@ -35,8 +35,7 @@ import {
 const STEP = {
   LOADING: 0,
   UNAVAILABLE: 1,
-  LANDING: 2,
-  SUMMARY: 3,
+  LANDING: 2,  // the bill, with each item's modifiers: the diner's one page before choosing how to pay
   SPLIT: 4,
   TIP: 5,
   METHOD: 6,
@@ -326,8 +325,7 @@ export function PartnerPaymentPage() {
       const leftOver = rememberedPayment();
       if (leftOver && await settle(leftOver)) return;
 
-      const loaded = await loadBill();
-      if (loaded) setStep(Number(loaded.totals.due) > 0 ? STEP.LANDING : STEP.SUMMARY);
+      await loadBill(STEP.LANDING);
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -341,7 +339,7 @@ export function PartnerPaymentPage() {
     setProblem(null);
     setCheckoutKey(k => k + 1);
     setStep(STEP.LOADING);
-    loadBill(STEP.SUMMARY);
+    loadBill(STEP.LANDING);
   }, [forget, loadBill]);
 
   // The bill moved under the diner (someone was faster, the POS changed): show it again on the split screen.
@@ -452,7 +450,7 @@ export function PartnerPaymentPage() {
 
   // Keep the bill fresh while the diner chooses, so items others hold show as "Being paid".
   useEffect(() => {
-    if (![STEP.LANDING, STEP.SUMMARY, STEP.SPLIT].includes(step)) return undefined;
+    if (![STEP.LANDING, STEP.SPLIT].includes(step)) return undefined;
     const id = setInterval(async () => {
       if (document.hidden) return;
       const { data } = await withSession(getBill);
@@ -473,7 +471,7 @@ export function PartnerPaymentPage() {
   const subtitle = `Table ${tableId}`;
   const total = round2((selection?.amount ?? 0) + tip);
 
-  // What the diner sees on the bill pages (landing, summary, split).
+  // What the diner sees on the bill pages (the bill, split).
   const fullOrder = useMemo(
     () => ({ number: '', tableId, currency: shownCode, items: allItems }),
     [tableId, shownCode, allItems],
@@ -532,22 +530,14 @@ export function PartnerPaymentPage() {
     <>
       <Navbar order={{ tableId }} />
       {step === STEP.LANDING && bill && (
-        // Every item, paid ones marked, with the bill total and what is left (the server's own figures).
+        // Every item with its modifiers, paid ones marked, with the bill total and what is left (the server's own figures).
         <Landing
           order={fullOrder}
           totals={shownTotals}
-          onNext={() => setStep(STEP.SUMMARY)}
-          onReturnToMenu={redirectUrl ? returnToMenu : undefined}
-        />
-      )}
-      {step === STEP.SUMMARY && bill && (
-        <OrderSummary
-          order={fullOrder}
-          totals={shownTotals}
-          subtitle={subtitle}
+          nextLabel="Choose how to pay"
           blockedMessage={blockedMessage}
           onNext={() => setStep(STEP.SPLIT)}
-          onBack={() => setStep(STEP.LANDING)}
+          onReturnToMenu={redirectUrl ? returnToMenu : undefined}
         />
       )}
       {step === STEP.SPLIT && bill && (
@@ -558,7 +548,7 @@ export function PartnerPaymentPage() {
           subtitle={subtitle}
           lockedItems={lockedItems}
           onNext={holdSelection}
-          onBack={() => setStep(STEP.SUMMARY)}
+          onBack={() => setStep(STEP.LANDING)}
         />
       )}
       {step === STEP.TIP && (
