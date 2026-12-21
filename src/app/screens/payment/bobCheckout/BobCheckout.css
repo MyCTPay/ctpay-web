@@ -110,6 +110,15 @@
   min-height: 520px;
 }
 
+/* While the bank's form loads: invisible but still laid out, so MPGS can size its iframe (no display:none). */
+.bob-checkout__embed--waiting {
+  opacity: 0;
+}
+
+.bob-checkout__embed {
+  transition: opacity 200ms var(--ease-out);
+}
+
 /* MPGS injects a wrapper + iframe — give them explicit dimensions. */
 .bob-checkout__embed > div,
 .bob-checkout__embed iframe {

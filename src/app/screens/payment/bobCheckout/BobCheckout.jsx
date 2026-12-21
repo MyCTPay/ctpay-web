@@ -95,6 +95,25 @@ function clearSavedCheckoutSession() {
   } catch { /* storage unavailable: nothing saved either */ }
 }
 
+// checkout.js only says when the bank's form has been drawn through its own window messages: the form posts
+// { eventName: 'app:resize' } once its content is laid out. Until then the iframe is an empty white box.
+const FORM_SHOWN_EVENTS = new Set(['app:resize']);
+// If that message never comes (the bank changed checkout.js), show the iframe anyway after this long.
+const FORM_SHOWN_FALLBACK_MS = 25_000;
+
+function gatewayOrigin(scriptUrl) {
+  try { return new URL(scriptUrl, window.location.href).origin; } catch { return null; }
+}
+
+function isFormShownMessage(event, origin) {
+  if (!origin || event.origin !== origin) return false;
+  let data = event.data;
+  if (typeof data === 'string') {
+    try { data = JSON.parse(data); } catch { return false; } // iframe-resizer and other non-JSON messages
+  }
+  return FORM_SHOWN_EVENTS.has(data?.eventName);
+}
+
 function loadCheckoutScript(src) {
   removeCheckoutScript();
   clearSavedCheckoutSession();
@@ -143,6 +162,9 @@ export function BobCheckout({
 
   const [phase, setPhase] = useState('loading'); // loading | ready | processing | error
   const [errorMsg, setErrorMsg] = useState('');
+  // The bank's form inside the iframe has been drawn; until then a spinner stays up.
+  const [formShown, setFormShown] = useState(false);
+  const gatewayOriginRef = useRef(null);
 
   const containerRef = useRef(null);
   const mountedRef = useRef(true);
@@ -176,6 +198,7 @@ export function BobCheckout({
   const start = async () => {
     setPhase('loading');
     setErrorMsg('');
+    setFormShown(false);
 
     let data, error, gatewayOrderId;
     if (openSession) {
@@ -256,6 +279,7 @@ export function BobCheckout({
 
     try {
       const scriptUrl = resolveScriptUrl(data);
+      gatewayOriginRef.current = gatewayOrigin(scriptUrl);
       await loadCheckoutScript(scriptUrl);
       if (!window.Checkout) throw new Error('Secure checkout is unavailable. Please try again.');
 
@@ -300,6 +324,20 @@ export function BobCheckout({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep the spinner up until the bank's form inside the iframe has been drawn.
+  useEffect(() => {
+    if (phase !== 'ready' || formShown) return undefined;
+    const onMessage = (event) => {
+      if (isFormShownMessage(event, gatewayOriginRef.current)) setFormShown(true);
+    };
+    window.addEventListener('message', onMessage);
+    const fallback = setTimeout(() => setFormShown(true), FORM_SHOWN_FALLBACK_MS);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(fallback);
+    };
+  }, [phase, formShown]);
+
   const handleRetry = () => {
     removeCheckoutScript();
     start();
@@ -322,7 +360,7 @@ export function BobCheckout({
         </header>
 
         {/* Status messages sit above the embed — never cover the MPGS container. */}
-        {phase === 'loading' && (
+        {(phase === 'loading' || (phase === 'ready' && !formShown)) && (
           <Card className="bob-checkout__status">
             <span className="bob-checkout__spinner" aria-hidden="true" />
             <p>Opening secure checkout…</p>
@@ -353,7 +391,7 @@ export function BobCheckout({
           <div
             id={containerIdRef.current}
             ref={containerRef}
-            className="bob-checkout__embed"
+            className={`bob-checkout__embed${phase === 'ready' && !formShown ? ' bob-checkout__embed--waiting' : ''}`}
           />
         </div>
       </Container>
