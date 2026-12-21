@@ -1,5 +1,6 @@
 import { Button, Card, Container, Icon } from '@/common';
 import './Landing.css';
+import { lockedLabel } from '@/app/screens/payment/heldLabel';
 
 const fmt = (currency, n) =>
   Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
@@ -55,7 +56,7 @@ export function Landing({ order, onNext, totals, onReturnToMenu }) {
                 <li key={item.id} className={`landing__item-preview${SETTLED[item.status] ? ' landing__item-preview--settled' : ''}`}>
                   <span>
                     {item.qty}× {item.name}
-                    {SETTLED[item.status] && <span className="landing__item-tag">{SETTLED[item.status]}</span>}
+                    {SETTLED[item.status] && <span className="landing__item-tag">{lockedLabel(item, SETTLED)}</span>}
                   </span>
                   <span>{fmt(currency, lineTotal(item))}</span>
                 </li>
