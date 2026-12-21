@@ -131,7 +131,14 @@ export const openPaymentCheckout = (token, paymentId, tipAmount) =>
 export const startPayment = (token, { mode, lineKeys, tipAmount }) =>
   call('/payments', { method: 'POST', token, body: { mode, lineKeys, tipAmount } });
 
-/** Asks the server to check with the bank. Safe to repeat. */
+/** Reads the payment as the server has it. Asks nobody: not the bank, not the POS. */
+export const getPayment = (token, paymentId) =>
+  call(`/payments/${encodeURIComponent(paymentId)}`, { token });
+
+/**
+ * Asks the server to check with the bank (the partner POS is told only if the bank captured it). Safe to repeat.
+ * Only for a payment whose bank checkout was opened: after the bank, or to settle a checkout the diner left.
+ */
 export const completePayment = (token, paymentId) =>
   call(`/payments/${encodeURIComponent(paymentId)}/complete`, { method: 'POST', token });
 

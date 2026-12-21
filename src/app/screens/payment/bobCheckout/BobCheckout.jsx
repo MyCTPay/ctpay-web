@@ -128,13 +128,16 @@ function loadCheckoutScript(src) {
  * @param {Function} props.onTimeout    () => void
  * @param {Function} props.onError      (message) => void
  * @param {Function} props.onBack         () => void
+ * @param {Function} [props.onLoadError]  (message) => void — when set, a checkout that can't be opened or loaded is
+ *                                        handed to the caller (which frees what it reserved) instead of offering a
+ *                                        retry here; paying again then starts from the caller's page.
  * @param {Function} [props.openSession]  async () => { data, error } — when set, the caller's server opens
  *                                        the checkout (and its return URLs) instead of POST /sessions here.
  *                                        data needs the session id, orderId and gatewayJs.
  */
 export function BobCheckout({
   order, amount, currency = 'USD',
-  submitPayment, onSuccess, onCancelled, onTimeout, onError, onBack, openSession,
+  submitPayment, onSuccess, onCancelled, onTimeout, onError, onBack, openSession, onLoadError,
 }) {
   const { execute: createSession } = useAPI({ showErrorToast: false });
 
@@ -142,6 +145,21 @@ export function BobCheckout({
   const [errorMsg, setErrorMsg] = useState('');
 
   const containerRef = useRef(null);
+  const mountedRef = useRef(true);
+  const onLoadErrorRef = useRef(onLoadError);
+  onLoadErrorRef.current = onLoadError;
+
+  // The checkout could not be opened or shown: the caller frees what it reserved, or the diner retries here.
+  const failToLoad = (message) => {
+    if (!mountedRef.current) return;
+    if (onLoadErrorRef.current) {
+      removeCheckoutScript();
+      onLoadErrorRef.current(message);
+      return;
+    }
+    setPhase('error');
+    setErrorMsg(message);
+  };
   const containerIdRef = useRef(`ctpay-embed-${Date.now().toString(36)}`);
   const startedRef = useRef(false);
 
@@ -193,8 +211,7 @@ export function BobCheckout({
     }
 
     if (error || !data) {
-      setPhase('error');
-      setErrorMsg(error?.message ?? 'Could not start the secure checkout.');
+      failToLoad(error?.message ?? 'Could not start the secure checkout.');
       return;
     }
 
@@ -203,8 +220,7 @@ export function BobCheckout({
     const sessionId = resolveSessionId(data);
 
     if (!sessionId) {
-      setPhase('error');
-      setErrorMsg('The payment gateway did not return a valid session.');
+      failToLoad('The payment gateway did not return a valid session.');
       return;
     }
 
@@ -265,16 +281,17 @@ export function BobCheckout({
       if (containerRef.current) containerRef.current.innerHTML = '';
       window.Checkout.showEmbeddedPage(`#${containerIdRef.current}`);
     } catch (err) {
-      setPhase('error');
-      setErrorMsg(err instanceof Error ? err.message : 'Could not load the secure checkout.');
+      failToLoad(err instanceof Error ? err.message : 'Could not load the secure checkout.');
     }
   };
 
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
+    mountedRef.current = true;
     start();
     return () => {
+      mountedRef.current = false;
       removeCheckoutScript();
       delete window.ctpayCheckoutComplete;
       delete window.ctpayCheckoutError;

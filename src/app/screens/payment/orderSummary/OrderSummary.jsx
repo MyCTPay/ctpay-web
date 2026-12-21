@@ -1,5 +1,6 @@
 import { Button, Card, Container, Icon } from '@/common';
 import './OrderSummary.css';
+import { lockedLabel } from '@/app/screens/payment/heldLabel';
 
 const fmt = (currency, n) =>
   Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
@@ -67,7 +68,7 @@ export function OrderSummary({ order, onNext, onBack, payOffline = false, totals
                     )}
                     {STATUS_LABEL[item.status] && (
                       <span className={`order-summary__status order-summary__status--${item.status.toLowerCase()}`}>
-                        {STATUS_LABEL[item.status]}
+                        {lockedLabel(item, STATUS_LABEL)}
                       </span>
                     )}
                   </div>

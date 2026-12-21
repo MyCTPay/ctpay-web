@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { Button, Card, Container, Icon } from '@/common';
 import './SplitChoice.css';
+import { lockedLabel } from '@/app/screens/payment/heldLabel';
 
 const fmt = (currency, n) =>
   Number(n).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'USD' });
@@ -271,7 +272,7 @@ export function SplitChoice({
                     <div className="split-choice__item-check" aria-hidden="true" />
                     <span className="split-choice__item-qty">{item.qty}×</span>
                     <span className="split-choice__item-name">{item.name}</span>
-                    <span className="split-choice__item-lock">{LOCKED_LABEL[item.status] ?? 'Unavailable'}</span>
+                    <span className="split-choice__item-lock">{lockedLabel(item, LOCKED_LABEL) ?? 'Unavailable'}</span>
                     <span className="split-choice__item-price">{fmt(order.currency, lineTotal(item))}</span>
                   </div>
                 </li>

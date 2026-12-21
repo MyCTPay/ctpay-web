@@ -5,6 +5,7 @@ import { Landing } from '@/app/screens/landing';
 import { OrderSummary, TipSelect, PaymentMethod, BobCheckout, CheckoutResult } from '@/app/screens/payment';
 import { SplitChoice } from '@/app/screens/payment/splitChoice';
 import { clearCheckoutStorage } from '@/app/screens/payment/checkoutPersistence';
+import { clockTime } from '@/app/screens/payment/heldLabel';
 import { Button, useToast } from '@/common';
 import {
   readLink,
@@ -15,6 +16,7 @@ import {
   holdLines,
   openPaymentCheckout,
   completePayment,
+  getPayment,
   cancelPayment,
   rememberPayment,
   rememberedPayment,
@@ -49,13 +51,14 @@ const STEP = {
 
 // The bill changed under the diner (someone else paid, a line was added…): show it again.
 const BILL_CHANGED = new Set([
-  'LINES_TAKEN', 'ITEM_NOT_PAYABLE', 'NOTHING_TO_PAY', 'MULTI_QUANTITY_LINES', 'AMBIGUOUS_LINES', 'MODE_NOT_SUPPORTED',
+  'LINES_TAKEN', 'ITEM_NOT_PAYABLE', 'NOTHING_TO_PAY', 'BEING_PAID', 'MULTI_QUANTITY_LINES', 'AMBIGUOUS_LINES', 'MODE_NOT_SUPPORTED',
   'BILL_CHANGED', 'HOLD_NOT_ACTIVE', 'NO_ITEMS_SELECTED',
 ]);
 const BILL_REFRESH_MS = 10_000;
 const WAITING_FOR_BANK = new Set(['CHECKOUT_PENDING', 'CAPTURING']);
 const POLL_ATTEMPTS = 5;
 const POLL_DELAY_MS = 4000;
+const CHECKOUT_WATCH_MS = 15000;
 
 const round2 = n => Math.round(Number(n) * 100) / 100;
 // The navbar says "Table …", so "Table 5" shows as 5 rather than "Table Table 5".
@@ -80,6 +83,7 @@ function toItems(lines, second = false) {
     amount: Number(pick(l.amount, l.amount2)),
     notes:  l.note ?? '',
     status: l.status,
+    heldUntil: l.heldUntil ?? null,
     modifiers: (l.modifiers ?? [])
       .map((m, i) => ({
         id: `${l.key}~${i}`,
@@ -257,8 +261,20 @@ export function PartnerPaymentPage() {
    * When the bank can't be asked, the items stay held until their hold runs out.
    */
   const settle = useCallback(async (paymentId) => {
-    const { data } = await withSession(t => completePayment(t, paymentId));
-    if (!data) return false;
+    // Look first, without asking the bank: only a checkout that reached the bank is worth checking there.
+    const seen = await withSession(t => getPayment(t, paymentId));
+    if (!seen.data) {
+      if (seen.error?.status === 404) forget();
+      return false;
+    }
+    const { data, error } = WAITING_FOR_BANK.has(seen.data.status)
+      ? await withSession(t => completePayment(t, paymentId))
+      : seen;
+    if (!data) {
+      // A payment the server doesn't know for this link (another table, an old tab): stop asking about it on every load.
+      if (error?.status === 404) forget();
+      return false;
+    }
     if (data.status === 'HELD') {
       // Held at Continue but never taken to the bank: give the items back.
       await withSession(t => cancelPayment(t, paymentId));
@@ -408,6 +424,26 @@ export function PartnerPaymentPage() {
     setStep(STEP.ERROR);
   }, [settle]);
 
+  /*
+   * While the bank page is open, watch the payment as the server has it (the server asks the bank about once a
+   * minute). A declined card ends the checkout here too: the items are already free, and paying again holds them again.
+   */
+  useEffect(() => {
+    if (step !== STEP.CHECKOUT) return undefined;
+    let stopped = false;
+    const id = setInterval(async () => {
+      const paymentId = paymentIdRef.current;
+      if (!paymentId || stopped) return;
+      const { data } = await withSession(t => getPayment(t, paymentId));
+      if (stopped || !mountedRef.current || !data) return;
+      if (data.status === 'HELD' || WAITING_FOR_BANK.has(data.status)) return;
+      stopped = true;
+      clearInterval(id);
+      showOutcome(data);
+    }, CHECKOUT_WATCH_MS);
+    return () => { stopped = true; clearInterval(id); };
+  }, [step, withSession, showOutcome]);
+
   const handleCheckoutCancelled = useCallback(async () => {
     const paymentId = paymentIdRef.current;
     if (paymentId && await settle(paymentId)) return;
@@ -479,8 +515,13 @@ export function PartnerPaymentPage() {
   }
 
   const options = bill?.payOptions;
+  // Items in someone else's checkout are not paid: say until when they're held, never that the bill is settled.
+  const heldUntil = (bill?.lines ?? []).map(l => l.heldUntil).filter(Boolean).sort().at(-1);
+  const heldNote = options?.full?.code === 'BEING_PAID' && clockTime(heldUntil)
+    ? ` They're held until ${clockTime(heldUntil)} at the latest.`
+    : '';
   const blockedMessage = options && !options.full.available && !options.byItem.available
-    ? (options.full.message ?? options.byItem.message)
+    ? `${options.full.message ?? options.byItem.message}${heldNote}`
     : null;
   const disabledModes = {
     ...(options && !options.full.available ? { full: options.full.message } : {}),
@@ -548,6 +589,7 @@ export function PartnerPaymentPage() {
           onCancelled={handleCheckoutCancelled}
           onTimeout={() => setStep(STEP.TIMEOUT)}
           onError={handleCheckoutError}
+          onLoadError={handleCheckoutError}
           onBack={handleCheckoutBack}
         />
       )}
